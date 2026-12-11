@@ -114,7 +114,7 @@ class BackendProxyGeminiProvider(
                 put("humorLevel", personality.humorLevel)
                 put("voiceName", personality.voiceName)
                 put("customPrompt", personality.customPrompt)
-            }))
+            })
             put("memories", JSONArray(memories.take(15).map { m ->
                 JSONObject().apply {
                     put("category", m.category)
