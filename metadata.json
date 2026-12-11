@@ -1,0 +1,6 @@
+{
+  "name": "MyLife AI",
+  "description": "Your Life. Your Intelligence. Your Control. An AI-powered personal life operating system with voice control, smart wake, RAG knowledge hub, and life management modules.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
