@@ -2,8 +2,10 @@ name: Build and Release MyLife AI Android APK
 
 on:
   push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
+    branches:
+      - '**'
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -12,9 +14,6 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
 
     steps:
       - name: Checkout repository
@@ -29,26 +28,48 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle
+      - name: Install Android 35 SDK Platform and Build Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
           gradle-home-cache-cleanup: true
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK Artifact
+      - name: Prepare Release APK Asset
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/MyLifeAI-android.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/app-debug.apk
+          ls -lh release-assets/
+
+      - name: Upload APK Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyLifeAI-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: MyLifeAI-android-apk
+          path: release-assets/MyLifeAI-android.apk
+          if-no-files-found: error
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
-          name: MyLife AI Android ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build #{0}', github.run_number) }}
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          name: MyLife AI Android ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+          body: |
+            Automated Android APK build for **MyLife AI** (`minSdk 29` / Android 10+, `targetSdk 35`).
+            Download **MyLifeAI-android.apk** below to install on Android.
+          files: |
+            release-assets/MyLifeAI-android.apk
+            release-assets/app-debug.apk
+          fail_on_unmatched_files: true
           generate_release_notes: true
           make_latest: true

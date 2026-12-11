@@ -71,10 +71,6 @@ dependencies {
     // DataStore preferences
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // WorkManager & Health Connect
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
-    implementation("androidx.health.connect:connect-client:1.1.0-alpha10")
-
     // Networking to secure backend AI proxy
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
