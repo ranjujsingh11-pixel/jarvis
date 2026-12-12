@@ -33,7 +33,7 @@ fun MyLifeNavHost(
     onRequestMicPermission: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-    val handleOrbTap = {
+    val handleOrbTap: () -> Unit = {
         if (state.orbState == OrbState.LISTENING) {
             viewModel.stopVoiceCommandCapture()
         } else if (state.orbState == OrbState.SPEAKING) {
