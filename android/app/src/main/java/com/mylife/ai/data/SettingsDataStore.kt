@@ -33,6 +33,7 @@ class SettingsDataStore(private val context: Context) {
         val HAS_ONBOARDED = booleanPreferencesKey("has_onboarded")
         val AUTH_MODE = stringPreferencesKey("auth_mode")
         val ACCOUNT_EMAIL = stringPreferencesKey("account_email")
+        val BACKEND_URL = stringPreferencesKey("backend_url")
 
         val SCORE_PROD = booleanPreferencesKey("score_prod")
         val SCORE_LEARN = booleanPreferencesKey("score_learn")
@@ -77,7 +78,8 @@ class SettingsDataStore(private val context: Context) {
             ),
             hasCompletedOnboarding = prefs[Keys.HAS_ONBOARDED] ?: false,
             authMode = prefs[Keys.AUTH_MODE] ?: "guest",
-            accountEmail = prefs[Keys.ACCOUNT_EMAIL] ?: ""
+            accountEmail = prefs[Keys.ACCOUNT_EMAIL] ?: "",
+            backendUrl = prefs[Keys.BACKEND_URL] ?: ""
         )
     }
 
@@ -122,6 +124,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.HAS_ONBOARDED] = s.hasCompletedOnboarding
             prefs[Keys.AUTH_MODE] = s.authMode
             prefs[Keys.ACCOUNT_EMAIL] = s.accountEmail
+            prefs[Keys.BACKEND_URL] = s.backendUrl
         }
     }
 

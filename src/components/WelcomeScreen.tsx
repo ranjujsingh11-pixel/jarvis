@@ -141,7 +141,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
                   placeholder="Explorer"
-                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/85 dark:bg-[#0B1530]/80 border border-slate-200 dark:border-[#1B2B4B] text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1677FF]"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl glass-subcard text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1677FF]"
                 />
               </div>
               <button

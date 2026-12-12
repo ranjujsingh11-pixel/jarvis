@@ -9,6 +9,32 @@ import { AIProviderError, getAIProvider } from "./src/server/aiProvider.ts";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+let ttsCooldownUntil = 0;
+
+function isRateLimitError(err: unknown): boolean {
+  const anyErr = err as { status?: number; code?: number; message?: string } | null;
+  if (!anyErr) return false;
+  if (anyErr.status === 429 || anyErr.code === 429) return true;
+  const msg = String(anyErr.message || "");
+  return (
+    msg.includes('"code":429') ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("exceeded your current quota")
+  );
+}
+
+function parseRetryDelayMs(err: unknown): number {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  const match = msg.match(/"retryDelay"\s*:\s*"(\d+)s"/i);
+  if (match && match[1]) {
+    return Math.max(10_000, Number(match[1]) * 1000);
+  }
+  if (msg.includes("PerDay")) {
+    return 60 * 60 * 1000;
+  }
+  return 60 * 1000;
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
@@ -63,6 +89,13 @@ async function startServer() {
 
       res.json(result);
     } catch (err: unknown) {
+      if (isRateLimitError(err)) {
+        res.status(429).json({
+          error: "RATE_LIMIT",
+          message: "Gemini API rate limit reached. Please wait a few seconds and retry.",
+        });
+        return;
+      }
       console.error("AI chat error:", err);
       if (err instanceof AIProviderError) {
         const httpStatus = err.code === "AI_UNCONFIGURED" ? 503 : 500;
@@ -116,7 +149,7 @@ async function startServer() {
     }
   });
 
-  // Gemini 3.8 TTS synthesis endpoint
+  // Gemini 3.8 TTS synthesis endpoint (gracefully signals device fallback on quota exhaustion)
   app.post("/api/ai/tts", async (req, res) => {
     try {
       const { text, voiceName = "Charon", style = "Calm, intelligent assistant" } = req.body || {};
@@ -124,18 +157,31 @@ async function startServer() {
         res.status(400).json({ error: "INVALID_REQUEST", message: "Text is required." });
         return;
       }
+      if (Date.now() < ttsCooldownUntil) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((ttsCooldownUntil - Date.now()) / 1000));
+        res.json({ fallback: true, reason: "TTS_QUOTA_COOLDOWN", retryAfterSeconds });
+        return;
+      }
       const provider = getAIProvider("gemini");
       const status = provider.getStatus();
       if (!status.configured) {
-        res.status(503).json({ error: "AI_UNCONFIGURED", message: status.message });
+        res.json({ fallback: true, reason: "AI_UNCONFIGURED" });
         return;
       }
       const audioBase64 = await provider.synthesizeSpeech(String(text), String(voiceName), String(style));
       res.json({ audioBase64, mimeType: "audio/wav" });
     } catch (err: unknown) {
-      console.error("TTS error:", err);
+      if (isRateLimitError(err)) {
+        const delayMs = parseRetryDelayMs(err);
+        ttsCooldownUntil = Date.now() + delayMs;
+        const retryAfterSeconds = Math.max(1, Math.ceil(delayMs / 1000));
+        console.warn(`TTS quota exhausted; using local speech fallback for ${retryAfterSeconds}s.`);
+        res.json({ fallback: true, reason: "TTS_QUOTA_EXCEEDED", retryAfterSeconds });
+        return;
+      }
       const msg = err instanceof Error ? err.message : "TTS synthesis failed.";
-      res.status(500).json({ error: "TTS_ERROR", message: msg });
+      console.warn("TTS unavailable, falling back to device speech:", msg);
+      res.json({ fallback: true, reason: "TTS_UNAVAILABLE" });
     }
   });
 
@@ -243,10 +289,15 @@ async function startServer() {
         try {
           const transformed = await vite.transformRequest("/@vite/client");
           if (!transformed) return next();
-          const code = transformed.code.replace(
-            "transport.connect(createHMRHandler(handleMessage));",
-            "/* HMR disabled: WebSocket connection skipped */"
-          );
+          const code = transformed.code
+            .replace(
+              "transport.connect(createHMRHandler(handleMessage));",
+              "/* HMR disabled: WebSocket connection skipped */"
+            )
+            .replace(
+              'else throw new SendBeforeConnectError("send was called before connect");',
+              "else return;"
+            );
           res.type("application/javascript").send(code);
         } catch (err) {
           next(err);

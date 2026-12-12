@@ -20,17 +20,17 @@ object MyLifeColors {
     val HairlineBorder = Color(0xFF233245)
     val LightBorder = Color(0xFFDCE5F2)
 
-    // iOS Frosted Glass + Studio Dark Slate Hybrid Tokens
-    val GlassSurfaceDark = Color(0xD11D2938)
-    val GlassSurfaceLight = Color(0xCCFFFFFF)
-    val GlassSubCardDark = Color(0xA6111924)
+    // iOS Liquid Glass Tokens
+    val GlassSurfaceDark = Color(0x88131E34)
+    val GlassSurfaceLight = Color(0xADFFFFFF)
+    val GlassSubCardDark = Color(0x660B1426)
     val GlassSubCardLight = Color(0x99F8FAFC)
-    val GlassBorderDark = Color(0x1EFFFFFF)
-    val GlassBorderLight = Color(0xD9FFFFFF)
-    val GlassSheenDark = Color(0x14FFFFFF)
-    val GlassSheenLight = Color(0x70FFFFFF)
-    val GlassDockDark = Color(0xDB16202C)
-    val GlassDockLight = Color(0xE0FFFFFF)
+    val GlassBorderDark = Color(0x3DFFFFFF)
+    val GlassBorderLight = Color(0xEBFFFFFF)
+    val GlassSheenDark = Color(0x22FFFFFF)
+    val GlassSheenLight = Color(0x88FFFFFF)
+    val GlassDockDark = Color(0xAA101B32)
+    val GlassDockLight = Color(0xC9FFFFFF)
     val TonalPillDark = Color(0x364DE6C8)
     val TonalPillLight = Color(0x221677FF)
 }

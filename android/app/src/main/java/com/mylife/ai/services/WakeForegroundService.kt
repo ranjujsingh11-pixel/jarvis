@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -65,7 +66,11 @@ class WakeForegroundService : Service() {
         val cooldown = intent?.getLongExtra(EXTRA_COOLDOWN_MS, 2500L) ?: 2500L
         clapDetector.updateSettings(sens, cooldown)
 
-        startForeground(NOTIF_ID, buildNotification())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIF_ID, buildNotification())
+        }
         clapDetector.start(scope)
         return START_STICKY
     }

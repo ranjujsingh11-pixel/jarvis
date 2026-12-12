@@ -72,7 +72,8 @@ data class AppSettings(
     val lifeScoreCategories: LifeScoreCategories = LifeScoreCategories(),
     val hasCompletedOnboarding: Boolean = false,
     val authMode: String = "guest", // google | guest
-    val accountEmail: String = ""
+    val accountEmail: String = "",
+    val backendUrl: String = ""
 )
 
 data class PendingMemoryProposal(

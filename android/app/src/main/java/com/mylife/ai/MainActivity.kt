@@ -23,12 +23,18 @@ import com.mylife.ai.viewmodels.MyLifeViewModel
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MyLifeViewModel by viewModels()
+    private var pendingMicAction: (() -> Unit)? = null
 
     private val requestPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val micGranted = grants[Manifest.permission.RECORD_AUDIO] == true
-        if (!micGranted && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        val micGranted = grants[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val action = pendingMicAction
+        pendingMicAction = null
+        if (micGranted) {
+            action?.invoke()
+        } else {
             viewModel.showToast("Microphone permission is needed for voice & single-clap activation.")
         }
     }
@@ -68,15 +74,22 @@ class MainActivity : ComponentActivity() {
                 MyLifeNavHost(
                     viewModel = viewModel,
                     state = state,
-                    onRequestMicPermission = { ensureAudioAndNotificationPermissions() }
+                    onRequestMicPermission = { onGranted ->
+                        ensureAudioAndNotificationPermissions(onGranted)
+                    }
                 )
             }
         }
     }
 
-    private fun ensureAudioAndNotificationPermissions() {
+    private fun ensureAudioAndNotificationPermissions(onMicReady: (() -> Unit)? = null) {
+        val micAlreadyGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
         val needed = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (!micAlreadyGranted) {
             needed.add(Manifest.permission.RECORD_AUDIO)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -84,7 +97,14 @@ class MainActivity : ComponentActivity() {
         ) {
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (needed.isNotEmpty()) {
+
+        if (micAlreadyGranted) {
+            if (needed.isNotEmpty()) {
+                requestPermissionsLauncher.launch(needed.toTypedArray())
+            }
+            onMicReady?.invoke()
+        } else {
+            pendingMicAction = onMicReady
             requestPermissionsLauncher.launch(needed.toTypedArray())
         }
     }

@@ -30,7 +30,7 @@ import com.mylife.ai.viewmodels.MyLifeViewModel
 fun MyLifeNavHost(
     viewModel: MyLifeViewModel,
     state: MyLifeUiState,
-    onRequestMicPermission: () -> Unit
+    onRequestMicPermission: (() -> Unit) -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
     val handleOrbTap: () -> Unit = {
@@ -39,8 +39,9 @@ fun MyLifeNavHost(
         } else if (state.orbState == OrbState.SPEAKING) {
             viewModel.stopSpeaking()
         } else {
-            onRequestMicPermission()
-            viewModel.startVoiceCommandCapture()
+            onRequestMicPermission {
+                viewModel.startVoiceCommandCapture()
+            }
         }
     }
 
@@ -49,38 +50,38 @@ fun MyLifeNavHost(
             .fillMaxSize()
             .background(if (isDark) MyLifeColors.DeepNavy else MyLifeColors.LightBg)
     ) {
-        // Atmospheric ambient backdrop behind translucent iOS + Material 3 glass surfaces
+        // Luminous atmospheric mesh backdrop refracting through iOS frosted glass surfaces
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val topGlow = if (isDark) MyLifeColors.ElectricBlue.copy(alpha = 0.24f) else MyLifeColors.ElectricBlue.copy(alpha = 0.16f)
-            val rightGlow = if (isDark) MyLifeColors.NeonCyan.copy(alpha = 0.16f) else MyLifeColors.NeonCyan.copy(alpha = 0.18f)
-            val bottomGlow = if (isDark) MyLifeColors.ElectricBlue.copy(alpha = 0.14f) else Color(0xFF8B5CF6).copy(alpha = 0.10f)
+            val topGlow = if (isDark) MyLifeColors.ElectricBlue.copy(alpha = 0.28f) else MyLifeColors.ElectricBlue.copy(alpha = 0.20f)
+            val rightGlow = if (isDark) MyLifeColors.NeonCyan.copy(alpha = 0.22f) else MyLifeColors.NeonCyan.copy(alpha = 0.24f)
+            val bottomGlow = if (isDark) Color(0xFF8B5CF6).copy(alpha = 0.20f) else Color(0xFF8B5CF6).copy(alpha = 0.14f)
 
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(topGlow, Color.Transparent),
                     center = Offset(size.width * 0.15f, size.height * 0.12f),
-                    radius = size.maxDimension * 0.55f
+                    radius = size.maxDimension * 0.58f
                 ),
-                radius = size.maxDimension * 0.55f,
+                radius = size.maxDimension * 0.58f,
                 center = Offset(size.width * 0.15f, size.height * 0.12f)
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(rightGlow, Color.Transparent),
-                    center = Offset(size.width * 0.90f, size.height * 0.30f),
-                    radius = size.maxDimension * 0.48f
+                    center = Offset(size.width * 0.88f, size.height * 0.30f),
+                    radius = size.maxDimension * 0.52f
                 ),
-                radius = size.maxDimension * 0.48f,
-                center = Offset(size.width * 0.90f, size.height * 0.30f)
+                radius = size.maxDimension * 0.52f,
+                center = Offset(size.width * 0.88f, size.height * 0.30f)
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(bottomGlow, Color.Transparent),
-                    center = Offset(size.width * 0.45f, size.height * 0.92f),
-                    radius = size.maxDimension * 0.50f
+                    center = Offset(size.width * 0.45f, size.height * 0.90f),
+                    radius = size.maxDimension * 0.54f
                 ),
-                radius = size.maxDimension * 0.50f,
-                center = Offset(size.width * 0.45f, size.height * 0.92f)
+                radius = size.maxDimension * 0.54f,
+                center = Offset(size.width * 0.45f, size.height * 0.90f)
             )
         }
 
@@ -106,19 +107,26 @@ fun MyLifeNavHost(
                 containerColor = Color.Transparent,
                 bottomBar = {
                     if (state.subScreen == SubScreen.NONE) {
-                        Surface(
-                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                            color = if (isDark) MyLifeColors.GlassDockDark else MyLifeColors.GlassDockLight,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDark) MyLifeColors.GlassBorderDark else MyLifeColors.GlassBorderLight
-                            ),
-                            shadowElevation = 12.dp
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            NavigationBar(
-                                containerColor = Color.Transparent,
-                                tonalElevation = 0.dp
+                            Surface(
+                                shape = RoundedCornerShape(28.dp),
+                                color = if (isDark) MyLifeColors.GlassDockDark else MyLifeColors.GlassDockLight,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isDark) MyLifeColors.GlassBorderDark else MyLifeColors.GlassBorderLight
+                                ),
+                                shadowElevation = 16.dp,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
+                                NavigationBar(
+                                    containerColor = Color.Transparent,
+                                    tonalElevation = 0.dp
+                                ) {
                                 PrimaryTab.entries.forEach { tab ->
                                     val icon = when (tab) {
                                         PrimaryTab.HOME -> Icons.Default.Home
@@ -142,6 +150,7 @@ fun MyLifeNavHost(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -223,7 +232,7 @@ fun MyLifeNavHost(
                             state = state,
                             onBack = { viewModel.openSubScreen(SubScreen.NONE) },
                             onUpdateSettings = { viewModel.updateSettings(it) },
-                            onRequestMicPermission = onRequestMicPermission,
+                            onRequestMicPermission = { onRequestMicPermission {} },
                             onRefreshStatus = { viewModel.refreshAIStatus() }
                         )
 
@@ -264,8 +273,9 @@ fun MyLifeNavHost(
                                     state = state,
                                     onSendMessage = { viewModel.sendMessage(it) },
                                     onStartVoice = {
-                                        onRequestMicPermission()
-                                        viewModel.startVoiceCommandCapture()
+                                        onRequestMicPermission {
+                                            viewModel.startVoiceCommandCapture()
+                                        }
                                     },
                                     onStopVoice = { viewModel.stopVoiceCommandCapture() },
                                     onStopSpeaking = { viewModel.stopSpeaking() },

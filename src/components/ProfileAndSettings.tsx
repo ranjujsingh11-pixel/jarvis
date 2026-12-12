@@ -304,7 +304,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={settings.userName}
               onChange={(e) => onUpdateSettings({ userName: e.target.value })}
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] text-sm text-slate-900 dark:text-white"
+              className="w-full min-h-[42px] px-3.5 rounded-xl glass-subcard text-sm text-slate-900 dark:text-white"
             />
           </div>
 
@@ -312,16 +312,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-white">Interface Theme</p>
               <p className="text-xs text-slate-500 dark:text-[#9BAAC4]">
-                Switch between Futuristic Dark and Daylight Light mode
+                Switch between iOS Liquid Glass Dark and Frosted Light mode
               </p>
             </div>
-            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#070F22]">
+            <div className="inline-flex p-1 rounded-2xl glass-subcard">
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ theme: "dark" })}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                   settings.theme === "dark"
-                    ? "bg-[#1677FF] text-white"
+                    ? "bg-white/20 text-white border border-white/25 shadow-sm"
                     : "text-slate-600 dark:text-[#9BAAC4]"
                 }`}
               >
@@ -331,7 +331,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ theme: "light" })}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                   settings.theme === "light"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-600 dark:text-[#9BAAC4]"
@@ -470,12 +470,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={(e) =>
                 onUpdateSettings({ aiProvider: e.target.value as AppSettings["aiProvider"] })
               }
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] text-sm text-slate-900 dark:text-white"
+              className="w-full min-h-[42px] px-3.5 rounded-xl glass-subcard text-sm text-slate-900 dark:text-white"
             >
-              <option value="gemini">
+              <option value="gemini" className="text-slate-900">
                 Google Gemini (Server Proxy · {aiConfigured ? "Connected" : "Unconfigured"})
               </option>
-              <option value="offline-demo">Offline Local Mode (Deterministic Commands Only)</option>
+              <option value="offline-demo" className="text-slate-900">
+                Offline Local Mode (Deterministic Commands Only)
+              </option>
             </select>
           </div>
 
@@ -488,14 +490,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={(e) =>
                 onUpdateSettings({ aiModel: e.target.value as AppSettings["aiModel"] })
               }
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] text-sm text-slate-900 dark:text-white"
+              className="w-full min-h-[42px] px-3.5 rounded-xl glass-subcard text-sm text-slate-900 dark:text-white"
             >
-              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Balanced Reasoning & Tool Calling)</option>
-              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Ultra-Low Latency)</option>
+              <option value="gemini-4-hydrogen" className="text-slate-900">
+                Gemini 4 Hydrogen (Balanced Reasoning & Tool Calling)
+              </option>
+              <option value="gemini-3.5-flash-lite" className="text-slate-900">
+                Gemini 3.5 Flash Lite (Ultra-Low Latency)
+              </option>
             </select>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] text-xs text-slate-600 dark:text-[#9BAAC4] leading-relaxed">
+          <div className="p-3.5 rounded-xl glass-subcard text-xs text-slate-600 dark:text-[#CBD5E1] leading-relaxed">
             API credentials are managed exclusively on the server side (`GEMINI_API_KEY` environment secret) and never stored in browser storage or client bundles.
           </div>
 
@@ -595,7 +601,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Single Clap */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] space-y-4">
+            <div className="p-4 rounded-2xl glass-subcard space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-900 dark:text-white">
                   Single-Clap Wake
@@ -639,12 +645,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) =>
                     onUpdateSettings({ clapCooldownMs: Number(e.target.value) })
                   }
-                  className="w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] text-xs font-mono-tabular text-slate-900 dark:text-white"
+                  className="w-full min-h-[38px] px-2.5 rounded-xl glass-subcard text-xs font-mono-tabular text-slate-900 dark:text-white"
                 >
-                  <option value={1500}>1.5s</option>
-                  <option value={2500}>2.5s</option>
-                  <option value={4000}>4.0s</option>
-                  <option value={6000}>6.0s</option>
+                  <option value={1500} className="text-slate-900">1.5s</option>
+                  <option value={2500} className="text-slate-900">2.5s</option>
+                  <option value={4000} className="text-slate-900">4.0s</option>
+                  <option value={6000} className="text-slate-900">6.0s</option>
                 </select>
               </div>
 
@@ -657,7 +663,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </span>
                   <span className="font-mono-tabular">{micLevel}%</span>
                 </div>
-                <div className="h-2 rounded-full bg-slate-200 dark:bg-[#0B1530] overflow-hidden">
+                <div className="h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
                   <div
                     style={{ width: `${micLevel}%` }}
                     className="h-full rounded-full bg-gradient-to-r from-[#1677FF] to-[#00D9FF] transition-all duration-75"
@@ -667,7 +673,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* Wake Word */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] space-y-4">
+            <div className="p-4 rounded-2xl glass-subcard space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-900 dark:text-white">
                   Wake Phrase
@@ -692,13 +698,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   value={settings.wakePhrase}
                   onChange={(e) => onUpdateSettings({ wakePhrase: e.target.value })}
                   placeholder="Hey MyLife"
-                  className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] text-xs text-slate-900 dark:text-white"
+                  className="w-full min-h-[38px] px-3 rounded-xl glass-subcard text-xs text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
             {/* Always Ready Mode */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] space-y-3">
+            <div className="p-4 rounded-2xl glass-subcard space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-900 dark:text-white">
                   Always Ready Mode

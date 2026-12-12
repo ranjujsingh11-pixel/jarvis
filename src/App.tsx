@@ -38,7 +38,7 @@ import {
   ProfileView,
   SettingsView,
 } from "./components/ProfileAndSettings";
-import { OfflineIndicator } from "./components/PWAInstallButton";
+import { OfflineIndicator, PWAInstallButton } from "./components/PWAInstallButton";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import {
   signInWithGoogle,
@@ -754,6 +754,7 @@ export default function App() {
         return;
       }
 
+      voiceRef.current?.unlockAudioPlayback();
       setOrbState("processing");
       try {
         const ragChunks = retrieveRelevantChunks(trimmed, snap.knowledgeChunks, 4);
@@ -798,6 +799,22 @@ export default function App() {
         setOrbState("idle");
         await speakResponse(result.reply, snap.personality);
       } catch (err) {
+        const local = tryLocalNavigationOrOfflineReply(trimmed);
+        if (local.handled) {
+          const assistantMsg: ChatMessage = {
+            id: uid("msg"),
+            role: "assistant",
+            content: local.reply,
+            timestamp: new Date().toISOString(),
+          };
+          setSnapshot((prev) => ({
+            ...prev,
+            messages: [...prev.messages, assistantMsg],
+          }));
+          setOrbState("idle");
+          await speakResponse(local.reply, snap.personality);
+          return;
+        }
         setOrbState("error");
         const msg = err instanceof Error ? err.message : "Failed to reach AI provider.";
         const errorMsg: ChatMessage = {
@@ -827,6 +844,7 @@ export default function App() {
 
   const startVoiceCapture = useCallback(() => {
     if (!voiceRef.current) return;
+    voiceRef.current.unlockAudioPlayback();
     setMicError(null);
     setInterimTranscript("");
     setOrbState("listening");
@@ -836,13 +854,14 @@ export default function App() {
       onFinal: (finalText) => {
         setInterimTranscript("");
         setOrbState("idle");
-        handleSendMessage(finalText);
+        void handleSendMessage(finalText);
       },
       onError: (msg) => {
         setMicError(msg);
         setInterimTranscript("");
         setOrbState("error");
-        setTimeout(() => setOrbState("idle"), 2000);
+        showToast(msg);
+        setTimeout(() => setOrbState("idle"), 2200);
       },
       onEnd: () => {
         setOrbState((curr) => (curr === "listening" ? "idle" : curr));
@@ -850,9 +869,9 @@ export default function App() {
     });
     if (!ok) {
       setOrbState("error");
-      setTimeout(() => setOrbState("idle"), 2000);
+      setTimeout(() => setOrbState("idle"), 2200);
     }
-  }, [handleSendMessage]);
+  }, [handleSendMessage, showToast]);
 
   const stopVoiceCapture = useCallback(() => {
     voiceRef.current?.stopCommandCapture();
@@ -1209,10 +1228,10 @@ export default function App() {
                       setActiveTab(item.id);
                       setSubScreen("none");
                     }}
-                    className={`w-full min-h-[40px] px-3.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                    className={`w-full min-h-[40px] px-3.5 rounded-2xl text-xs font-medium flex items-center justify-between gap-2 transition-all cursor-pointer ${
                       active
-                        ? "bg-white text-slate-900 shadow-sm font-semibold"
-                        : "text-slate-600 dark:text-[#9BAAC4] hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
+                        ? "bg-white/85 dark:bg-white/18 text-slate-900 dark:text-white border border-white/80 dark:border-white/25 backdrop-blur-md shadow-sm font-semibold"
+                        : "text-slate-600 dark:text-[#9BAAC4] hover:text-slate-900 dark:hover:text-white hover:bg-white/30 dark:hover:bg-white/8"
                     }`}
                   >
                     <span className="inline-flex items-center gap-2.5 truncate">
@@ -1329,8 +1348,10 @@ export default function App() {
               )}
             </div>
 
-            {/* Right Controls: Autopilot Quick Shortcut (mobile), Speak, Export, Theme Pill */}
+            {/* Right Controls: Install, Autopilot Quick Shortcut (mobile), Speak, Export, Theme Pill */}
             <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallButton compact />
+
               <button
                 type="button"
                 onClick={() => {
@@ -1338,7 +1359,7 @@ export default function App() {
                   setSubScreen("none");
                 }}
                 aria-label="Overnight Autopilot"
-                className="md:hidden min-h-[36px] min-w-[36px] rounded-xl glass-subcard flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+                className="md:hidden min-h-[36px] min-w-[36px] rounded-full glass-subcard flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
               >
                 <Zap className="w-4 h-4" />
               </button>
@@ -1733,6 +1754,7 @@ export default function App() {
                 orbState={orbState}
                 audioLevel={audioLevel}
                 interimTranscript={interimTranscript}
+                micError={micError}
                 aiConfigured={aiConfigured}
                 aiStatusMessage={aiStatusMessage}
                 personality={snapshot.personality}
@@ -1922,10 +1944,10 @@ export default function App() {
       {/* Offline Status Banner */}
       <OfflineIndicator />
 
-      {/* Mobile 5-Tab Bottom Navigation */}
+      {/* Floating iOS Glass Capsule 5-Tab Bottom Navigation */}
       <nav
         aria-label="Primary mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 glass-bar border-t rounded-t-3xl grid grid-cols-5 items-center px-2"
+        className="md:hidden fixed bottom-2.5 left-3 right-3 z-40 h-16 glass-bar border rounded-[28px] shadow-2xl grid grid-cols-5 items-center px-2"
       >
         {mobileNavItems.map((item) => {
           const active = subScreen === "none" && activeTab === item.id;
@@ -1944,8 +1966,10 @@ export default function App() {
               }`}
             >
               <span
-                className={`px-3 py-1 rounded-full transition-colors ${
-                  active ? "bg-white text-slate-900 shadow-sm" : ""
+                className={`px-3 py-1 rounded-full transition-all ${
+                  active
+                    ? "bg-white/90 dark:bg-white/20 text-slate-900 dark:text-white border border-white/40 shadow-sm backdrop-blur-md"
+                    : ""
                 }`}
               >
                 {item.icon}

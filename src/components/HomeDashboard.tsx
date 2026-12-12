@@ -251,14 +251,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     <div className="space-y-5">
       {/* ROW 1: White High-Contrast Snapshot Card (left) + Smooth Gradient Area Chart (right) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* 1. Signature White Contrast Card */}
+        {/* 1. Signature Frosted iOS Hero Snapshot Card */}
         <div className="lg:col-span-5 studio-contrast-card p-6 flex flex-col justify-between gap-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-slate-900">
+              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                 Life Snapshot
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-white/65">
                 {now.toLocaleDateString(undefined, {
                   weekday: "short",
                   month: "short",
@@ -267,7 +267,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 · {settings.planTier === "pro" ? "Pro Tier" : "Standard"}
               </p>
             </div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 transition-colors">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-slate-900/5 dark:bg-white/15 backdrop-blur-md border border-white/40 dark:border-white/20 hover:bg-white/30 transition-colors">
               <AiOrb
                 state={orbState}
                 audioLevel={audioLevel}
@@ -278,45 +278,45 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <button
                 type="button"
                 onClick={onOrbTap}
-                className="text-[11px] font-semibold text-slate-800 pr-1 cursor-pointer"
+                className="text-[11px] font-semibold text-slate-900 dark:text-white pr-1 cursor-pointer"
               >
                 {orbState === "listening" ? "Listening" : "Speak"}
               </button>
             </div>
           </div>
 
-          {/* Clean 4-row Info Grid matching screenshot Biography card */}
+          {/* Clean 4-row Info Grid */}
           <dl className="grid grid-cols-2 gap-y-2.5 text-xs">
-            <dt className="text-slate-400 font-medium">Profile</dt>
-            <dd className="text-slate-900 font-semibold truncate">{settings.userName}</dd>
+            <dt className="text-slate-500 dark:text-white/60 font-medium">Profile</dt>
+            <dd className="text-slate-900 dark:text-white font-semibold truncate">{settings.userName}</dd>
 
-            <dt className="text-slate-400 font-medium">Assistant</dt>
-            <dd className="text-slate-900 font-semibold truncate">
+            <dt className="text-slate-500 dark:text-white/60 font-medium">Assistant</dt>
+            <dd className="text-slate-900 dark:text-white font-semibold truncate">
               {personality.assistantName} ({personality.preset})
             </dd>
 
-            <dt className="text-slate-400 font-medium">Sleep Autopilot</dt>
-            <dd className="text-slate-900 font-semibold font-mono-tabular">
+            <dt className="text-slate-500 dark:text-white/60 font-medium">Sleep Autopilot</dt>
+            <dd className="text-slate-900 dark:text-white font-semibold font-mono-tabular">
               {settings.overnightAutoRun
                 ? `${settings.sleepWindowStart}–${settings.sleepWindowEnd}`
                 : "Manual"}
             </dd>
 
-            <dt className="text-slate-400 font-medium">Active Queues</dt>
-            <dd className="text-slate-900 font-semibold font-mono-tabular">
+            <dt className="text-slate-500 dark:text-white/60 font-medium">Active Queues</dt>
+            <dd className="text-slate-900 dark:text-white font-semibold font-mono-tabular">
               {queuedJobsCount} night · {pendingWaCount} chats
             </dd>
           </dl>
 
           {/* Bottom Split Gauges: Vertical Mint Bar + Rose Arc Gauge */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-4">
+          <div className="pt-3 border-t border-slate-900/10 dark:border-white/15 flex items-center justify-between gap-4">
             {/* Vertical Steps Progress Meter */}
             <button
               type="button"
               onClick={() => onOpenSubScreen("fitness")}
               className="flex items-center gap-3 text-left group cursor-pointer"
             >
-              <div className="w-2 h-11 rounded-full bg-slate-100 overflow-hidden flex flex-col justify-end">
+              <div className="w-2 h-11 rounded-full bg-slate-900/10 dark:bg-white/15 overflow-hidden flex flex-col justify-end">
                 <div
                   style={{
                     height: `${Math.round(stepsRatio * 100)}%`,
@@ -326,10 +326,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 />
               </div>
               <div>
-                <p className="font-mono-tabular text-lg font-bold text-slate-900 group-hover:underline">
+                <p className="font-mono-tabular text-lg font-bold text-slate-900 dark:text-white group-hover:underline">
                   {todaySteps.toLocaleString()}
                 </p>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-500 dark:text-white/65">
                   Steps · {todayActiveMin}m active
                 </p>
               </div>
@@ -346,7 +346,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   <path
                     d="M 10 44 A 24 24 0 1 1 54 44"
                     fill="none"
-                    stroke="#E2E8F0"
+                    stroke="currentColor"
+                    className="text-slate-300 dark:text-white/20"
                     strokeWidth="5"
                     strokeLinecap="round"
                   />
@@ -362,10 +363,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 </svg>
               </div>
               <div>
-                <p className="font-mono-tabular text-lg font-bold text-slate-900 group-hover:underline">
+                <p className="font-mono-tabular text-lg font-bold text-slate-900 dark:text-white group-hover:underline">
                   {lifeScore.hasData ? `${lifeScore.overall}%` : "0%"}
                 </p>
-                <p className="text-[11px] text-slate-400">Life Score</p>
+                <p className="text-[11px] text-slate-500 dark:text-white/65">Life Score</p>
               </div>
             </button>
           </div>
@@ -387,13 +388,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </p>
             </div>
 
-            <div className="inline-flex p-1 rounded-xl glass-subcard">
+            <div className="inline-flex p-1 rounded-2xl glass-subcard">
               <button
                 type="button"
                 onClick={() => setChartMode("activity")}
-                className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${
+                className={`px-3 py-1 rounded-xl text-xs font-medium cursor-pointer transition-all ${
                   chartMode === "activity"
-                    ? "bg-white text-slate-900 shadow-sm"
+                    ? "bg-white/90 dark:bg-white/20 text-slate-900 dark:text-white shadow-sm backdrop-blur-md"
                     : "text-slate-500 dark:text-[#9BAAC4]"
                 }`}
               >
@@ -402,9 +403,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setChartMode("cashflow")}
-                className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${
+                className={`px-3 py-1 rounded-xl text-xs font-medium cursor-pointer transition-all ${
                   chartMode === "cashflow"
-                    ? "bg-white text-slate-900 shadow-sm"
+                    ? "bg-white/90 dark:bg-white/20 text-slate-900 dark:text-white shadow-sm backdrop-blur-md"
                     : "text-slate-500 dark:text-[#9BAAC4]"
                 }`}
               >

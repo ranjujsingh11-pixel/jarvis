@@ -12,6 +12,7 @@ interface SpeechRecognitionEventLike {
 interface SpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives?: number;
   lang: string;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
@@ -38,7 +39,9 @@ export function isSpeechRecognitionSupported(): boolean {
 
 export function playActivationChime(): void {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
 
@@ -74,6 +77,37 @@ export class VoiceAssistantController {
   private wakeRec: SpeechRecognitionInstance | null = null;
   private activeAudio: HTMLAudioElement | null = null;
   private wakeActive = false;
+  private manualStopRequested = false;
+  private cloudTtsCooldownUntil = 0;
+
+  /**
+   * Unlocks Web Audio / SpeechSynthesis during an explicit user tap so
+   * subsequent async spoken replies after network fetch are not blocked on mobile.
+   */
+  unlockAudioPlayback(): void {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === "suspended") {
+          void ctx.resume().catch(() => {});
+        }
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+        setTimeout(() => ctx.close().catch(() => {}), 300);
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.getVoices();
+      }
+    } catch {
+      // Ignore unlock failures
+    }
+  }
 
   startCommandCapture(params: {
     language?: string;
@@ -84,45 +118,77 @@ export class VoiceAssistantController {
   }): boolean {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      params.onError("Speech recognition is not supported in this browser. Try Chrome or Edge.");
+      params.onError(
+        "Voice recognition is unavailable in this browser. Use Chrome, Edge, or Safari, or type your command below."
+      );
       return false;
     }
 
     this.stopCommandCapture();
+    this.manualStopRequested = false;
 
     try {
       const rec = new Ctor();
       rec.continuous = false;
       rec.interimResults = true;
+      rec.maxAlternatives = 1;
       rec.lang = mapLanguageToBcp47(params.language || "English");
 
       let finalTranscript = "";
+      let latestInterim = "";
+      let deliveredFinal = false;
+
+      const deliverOnce = (raw: string): boolean => {
+        const cleaned = raw.trim();
+        if (!cleaned || deliveredFinal) return false;
+        deliveredFinal = true;
+        params.onFinal(cleaned);
+        return true;
+      };
 
       rec.onresult = (event) => {
-        let interim = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const chunk = event.results[i][0]?.transcript || "";
-          if (event.results[i].isFinal) {
-            finalTranscript += chunk + " ";
+        let currentInterim = "";
+        let accumulatedFinal = "";
+
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          const chunk = res[0]?.transcript || "";
+          if (res.isFinal) {
+            accumulatedFinal += chunk + " ";
           } else {
-            interim += chunk;
+            currentInterim += chunk + " ";
           }
         }
-        if (interim.trim()) {
-          params.onInterim?.(interim.trim());
+
+        finalTranscript = accumulatedFinal.trim();
+        const combined = [finalTranscript, currentInterim.trim()].filter(Boolean).join(" ").trim();
+        if (combined) {
+          latestInterim = combined;
+          params.onInterim?.(combined);
         }
-        if (finalTranscript.trim()) {
-          const resolved = finalTranscript.trim();
-          finalTranscript = "";
-          params.onFinal(resolved);
+
+        if (finalTranscript && !currentInterim.trim()) {
+          deliverOnce(finalTranscript);
         }
       };
 
       rec.onerror = (event) => {
+        // Mobile Chrome/Safari sometimes end with no-speech/aborted right after emitting interim text
+        if (latestInterim.trim() && (event.error === "no-speech" || event.error === "aborted")) {
+          deliverOnce(latestInterim);
+          return;
+        }
+        if (this.manualStopRequested && event.error === "aborted") {
+          return;
+        }
         if (event.error === "no-speech") {
-          params.onError("No speech detected. Try speaking closer to the microphone.");
-        } else if (event.error === "not-allowed") {
-          params.onError("Microphone permission denied.");
+          params.onError("No speech detected. Tap the orb and speak clearly near your microphone.");
+        } else if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          params.onError("Microphone permission denied. Allow mic access in your browser settings.");
+        } else if (event.error === "audio-capture") {
+          params.onError("No working microphone was detected on this device.");
+        } else if (event.error === "network") {
+          params.onError("Speech recognition service couldn't reach the network.");
         } else if (event.error !== "aborted") {
           params.onError(`Voice recognition error: ${event.error}`);
         }
@@ -130,6 +196,13 @@ export class VoiceAssistantController {
 
       rec.onend = () => {
         this.commandRec = null;
+        // Critical fix for mobile Chrome / iOS Safari where onend fires before isFinal flips true
+        if (!deliveredFinal) {
+          const fallbackText = finalTranscript.trim() || latestInterim.trim();
+          if (fallbackText) {
+            deliverOnce(fallbackText);
+          }
+        }
         params.onEnd?.();
       };
 
@@ -137,17 +210,22 @@ export class VoiceAssistantController {
       this.commandRec = rec;
       return true;
     } catch {
-      params.onError("Unable to start voice capture.");
+      params.onError("Unable to start voice capture. Please check microphone permissions.");
       return false;
     }
   }
 
   stopCommandCapture() {
+    this.manualStopRequested = true;
     if (this.commandRec) {
       try {
-        this.commandRec.abort();
+        this.commandRec.stop();
       } catch {
-        // Ignore
+        try {
+          this.commandRec.abort();
+        } catch {
+          // Ignore
+        }
       }
       this.commandRec = null;
     }
@@ -161,7 +239,9 @@ export class VoiceAssistantController {
   }): boolean {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      params.onError?.("Continuous wake-phrase recognition requires a SpeechRecognition-compatible browser (e.g. Chrome/Edge).");
+      params.onError?.(
+        "Continuous wake-phrase recognition requires Chrome or Edge SpeechRecognition support."
+      );
       return false;
     }
 
@@ -198,7 +278,7 @@ export class VoiceAssistantController {
         };
 
         rec.onerror = (event) => {
-          if (event.error === "not-allowed") {
+          if (event.error === "not-allowed" || event.error === "service-not-allowed") {
             this.wakeActive = false;
             params.onError?.("Microphone permission denied for wake-word detection.");
           }
@@ -259,72 +339,84 @@ export class VoiceAssistantController {
 
     params.onStart?.();
 
-    if (params.useCloudTts) {
-      try {
-        const res = await fetch("/api/ai/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: clean,
-            voiceName: params.voiceName,
-            style: params.style,
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { audioBase64?: string };
-          if (data.audioBase64) {
-            const played = await new Promise<boolean>((resolve) => {
-              const audio = new Audio(`data:audio/wav;base64,${data.audioBase64}`);
-              this.activeAudio = audio;
-              let settled = false;
-              const finish = (ok: boolean) => {
-                if (settled) return;
-                settled = true;
-                this.activeAudio = null;
-                resolve(ok);
-              };
-              audio.onended = () => finish(true);
-              audio.onerror = () => finish(false);
-              audio.play().catch(() => finish(false));
-            });
-            if (played) {
-              params.onEnd?.();
-              return;
+    try {
+      if (params.useCloudTts && Date.now() >= this.cloudTtsCooldownUntil) {
+        try {
+          const res = await fetch("/api/ai/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: clean.slice(0, 700),
+              voiceName: params.voiceName,
+              style: params.style,
+            }),
+          });
+          if (res.status === 429) {
+            this.cloudTtsCooldownUntil = Date.now() + 5 * 60 * 1000;
+          } else if (res.ok) {
+            const data = (await res.json()) as {
+              audioBase64?: string;
+              fallback?: boolean;
+              retryAfterSeconds?: number;
+            };
+            if (data.fallback) {
+              const backoffMs = data.retryAfterSeconds
+                ? Math.min(data.retryAfterSeconds * 1000, 60 * 60 * 1000)
+                : 60 * 1000;
+              this.cloudTtsCooldownUntil = Date.now() + backoffMs;
+            } else if (data.audioBase64) {
+              const played = await new Promise<boolean>((resolve) => {
+                const audio = new Audio(`data:audio/wav;base64,${data.audioBase64}`);
+                this.activeAudio = audio;
+                let settled = false;
+                const finish = (ok: boolean) => {
+                  if (settled) return;
+                  settled = true;
+                  this.activeAudio = null;
+                  resolve(ok);
+                };
+                audio.onended = () => finish(true);
+                audio.onerror = () => finish(false);
+                audio.play().catch(() => finish(false));
+              });
+              if (played) {
+                return;
+              }
             }
           }
-        }
-      } catch {
-        // Fall through to Web Speech API fallback
-      }
-    }
-
-    // Native browser SpeechSynthesis fallback
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      await new Promise<void>((resolve) => {
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          resolve();
-        };
-        try {
-          const utterance = new SpeechSynthesisUtterance(clean.slice(0, 600));
-          utterance.lang = mapLanguageToBcp47(params.language || "English");
-          utterance.rate = 1.02;
-          utterance.pitch = 0.96;
-          utterance.onend = finish;
-          utterance.onerror = finish;
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(utterance);
-          window.speechSynthesis.resume();
-          setTimeout(finish, 15000);
         } catch {
-          finish();
+          // Fall through to Web Speech API fallback
         }
-      });
-    }
+      }
 
-    params.onEnd?.();
+      // Native browser SpeechSynthesis fallback
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        await new Promise<void>((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            resolve();
+          };
+          try {
+            const utterance = new SpeechSynthesisUtterance(clean.slice(0, 600));
+            utterance.lang = mapLanguageToBcp47(params.language || "English");
+            utterance.rate = 1.02;
+            utterance.pitch = 0.96;
+            utterance.onend = finish;
+            utterance.onerror = finish;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+            window.speechSynthesis.resume();
+            setTimeout(finish, 15000);
+          } catch {
+            finish();
+          }
+        });
+      }
+    } finally {
+      params.onEnd?.();
+    }
   }
 }
 

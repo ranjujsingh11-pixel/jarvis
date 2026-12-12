@@ -59,11 +59,12 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
     private val db = MyLifeDatabase.getInstance(application)
     private val dao = db.dao()
     private val prefs = SettingsDataStore(application)
-    private val aiProvider = BackendProxyGeminiProvider()
-    val voiceEngine = VoiceEngine(application)
-
     private val _uiState = MutableStateFlow(MyLifeUiState())
     val uiState: StateFlow<MyLifeUiState> = _uiState.asStateFlow()
+    private val aiProvider = BackendProxyGeminiProvider(
+        customBaseUrlProvider = { _uiState.value.settings.backendUrl }
+    )
+    val voiceEngine = VoiceEngine(application)
 
     private var timerJob: Job? = null
 
@@ -76,9 +77,15 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun observeAllStreams() {
         viewModelScope.launch {
+            var lastBackendUrl: String? = null
             prefs.settingsFlow.collect { s ->
+                val urlChanged = lastBackendUrl != null && lastBackendUrl != s.backendUrl
+                lastBackendUrl = s.backendUrl
                 _uiState.update { curr ->
                     curr.copy(settingsLoaded = true, settings = s).recalculateLifeScore()
+                }
+                if (urlChanged) {
+                    refreshAIStatus()
                 }
             }
         }
@@ -660,24 +667,29 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
 
             val executedLabels = if (!resp.isOfflineOrError) executeToolActions(resp.actions) else emptyList()
 
+            // If server returned HTTP 404 or network error, check if local command handler can still fulfill the request
+            val localHandledReply = if (resp.isOfflineOrError) tryLocalOfflineCommand(text) else null
+            val finalReply = localHandledReply ?: resp.reply
+            val finalIsError = resp.isOfflineOrError && localHandledReply == null
+
             dao.insertMessage(
                 ChatMessageEntity(
                     id = uid("msg"),
                     role = "assistant",
-                    content = resp.reply,
+                    content = finalReply,
                     citationsSummary = resp.citations.joinToString(" · "),
                     actionsSummary = executedLabels.joinToString(" · "),
-                    isError = resp.isOfflineOrError,
+                    isError = finalIsError,
                     timestamp = System.currentTimeMillis()
                 )
             )
 
-            _uiState.update { it.copy(orbState = if (resp.isOfflineOrError) OrbState.ERROR else OrbState.IDLE) }
-            if (resp.isOfflineOrError) {
+            _uiState.update { it.copy(orbState = if (finalIsError) OrbState.ERROR else OrbState.IDLE) }
+            if (finalIsError) {
                 delay(2000)
                 _uiState.update { it.copy(orbState = OrbState.IDLE) }
             } else {
-                speakIfEnabled(resp.reply)
+                speakIfEnabled(finalReply)
             }
         }
     }
@@ -725,7 +737,7 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun handleOfflineCommand(text: String): String {
+    private fun tryLocalOfflineCommand(text: String): String? {
         val lower = text.lowercase()
         return when {
             "planner" in lower || "task" in lower -> {
@@ -746,9 +758,26 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
                 val steps = _uiState.value.fitnessLogs.filter { it.date == today }.sumOf { it.steps }
                 "Opening Fitness Tracker. You have logged $steps steps today."
             }
+            "memory" in lower -> {
+                openSubScreen(SubScreen.MEMORY)
+                "Opening AI Memory."
+            }
+            "knowledge" in lower -> {
+                openSubScreen(SubScreen.KNOWLEDGE)
+                "Opening Knowledge Hub."
+            }
+            "setting" in lower -> {
+                openSubScreen(SubScreen.SETTINGS)
+                "Opening Settings."
+            }
             "summarise" in lower || "summarize" in lower -> "Offline summary:\n${buildContextSummary()}"
-            else -> "Offline Local Mode is active. Switch to Gemini in Settings for full AI conversation, or try commands like 'Open my planner' or 'Summarize my day'."
+            else -> null
         }
+    }
+
+    private fun handleOfflineCommand(text: String): String {
+        return tryLocalOfflineCommand(text)
+            ?: "Offline Local Mode is active. Switch to Gemini in Settings for full AI conversation, or try commands like 'Open my planner' or 'Summarize my day'."
     }
 
     private suspend fun executeToolActions(actions: List<ToolAction>): List<String> {

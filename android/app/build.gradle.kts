@@ -11,10 +11,11 @@ android {
 
     defaultConfig {
         applicationId = "com.mylife.ai"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        val ciVersionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 2).coerceAtLeast(2)
+        versionCode = ciVersionCode
+        versionName = "1.0.$ciVersionCode"
 
         // Deployed AI Studio Shared URL backend proxy
         buildConfigField(

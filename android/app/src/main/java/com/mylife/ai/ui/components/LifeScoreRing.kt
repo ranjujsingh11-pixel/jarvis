@@ -47,10 +47,10 @@ fun MyLifeCard(
     ) {
         Box(
             modifier = Modifier.background(
-                Brush.verticalGradient(
-                    colors = listOf(sheenColor, Color.Transparent),
-                    startY = 0f,
-                    endY = 180f
+                Brush.linearGradient(
+                    colors = listOf(sheenColor, sheenColor.copy(alpha = sheenColor.alpha * 0.25f), Color.Transparent),
+                    start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                    end = androidx.compose.ui.geometry.Offset(420f, 360f)
                 )
             )
         ) {

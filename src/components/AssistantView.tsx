@@ -27,6 +27,7 @@ interface AssistantViewProps {
   orbState: OrbState;
   audioLevel: number;
   interimTranscript: string;
+  micError?: string | null;
   aiConfigured: boolean;
   aiStatusMessage: string;
   personality: PersonalityConfig;
@@ -57,6 +58,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   orbState,
   audioLevel,
   interimTranscript,
+  micError,
   aiConfigured,
   aiStatusMessage,
   personality,
@@ -147,9 +149,21 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             }
           />
           {interimTranscript && (
-            <p className="mt-3 text-xs text-center text-[#1677FF] dark:text-[#00D9FF] italic max-w-xs">
+            <p className="mt-3 text-xs text-center text-[#1677FF] dark:text-[#4DE6C8] italic max-w-xs">
               &ldquo;{interimTranscript}&rdquo;
             </p>
+          )}
+          {micError && (
+            <div className="mt-3 w-full p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-[11px] text-rose-700 dark:text-rose-200 text-center space-y-1.5">
+              <p>{micError}</p>
+              <button
+                type="button"
+                onClick={onStartVoiceCapture}
+                className="px-2.5 py-1 rounded-lg bg-white/80 text-slate-900 font-semibold cursor-pointer"
+              >
+                Try Voice Again
+              </button>
+            </div>
           )}
         </div>
 
@@ -159,10 +173,15 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             onClick={
               orbState === "listening" ? onStopVoiceCapture : onStartVoiceCapture
             }
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            style={
               orbState === "listening"
-                ? "bg-red-600 text-white hover:bg-red-700"
-                : "bg-[#1677FF] text-white hover:bg-[#1262D6]"
+                ? undefined
+                : { backgroundColor: "var(--accent-primary)", color: "#0F172A" }
+            }
+            className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold inline-flex items-center gap-2 transition-all shadow-sm cursor-pointer ${
+              orbState === "listening"
+                ? "bg-rose-600 text-white hover:bg-rose-700"
+                : "hover:opacity-90"
             }`}
           >
             {orbState === "listening" ? (
@@ -182,7 +201,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <button
               type="button"
               onClick={onStopSpeaking}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#243963] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3 py-2 rounded-2xl glass-subcard text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <VolumeX className="w-4 h-4" />
               Mute
@@ -190,7 +209,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           )}
         </div>
 
-        <div className="border-t border-slate-100 dark:border-[#1B2B4B] pt-4 space-y-2">
+        <div className="border-t border-white/25 dark:border-white/10 pt-4 space-y-2">
           <p className="text-xs font-medium text-slate-500 dark:text-[#9BAAC4]">
             Voice & Action Shortcuts
           </p>
@@ -200,7 +219,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                 key={cmd}
                 type="button"
                 onClick={() => onSendMessage(cmd)}
-                className="w-full text-left px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#070F22] hover:bg-slate-100 dark:hover:bg-[#111F42] text-xs text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-2 rounded-xl glass-subcard hover:bg-white/25 dark:hover:bg-white/12 text-xs text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
               >
                 {cmd}
               </button>
@@ -282,10 +301,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
                 <div
                   className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed space-y-2 ${
                     m.role === "user"
-                      ? "bg-[#1677FF] text-white"
+                      ? "bg-[#1677FF]/90 backdrop-blur-md text-white shadow-sm border border-white/25"
                       : m.error
-                      ? "bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200"
-                      : "bg-slate-100 dark:bg-[#111F42] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-[#1E335E]"
+                      ? "bg-rose-500/15 backdrop-blur-md border border-rose-500/35 text-rose-900 dark:text-rose-200"
+                      : "glass-subcard text-slate-900 dark:text-slate-100"
                   }`}
                 >
                   {m.attachment && (
@@ -356,10 +375,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         {/* Composer */}
         <form
           onSubmit={handleSubmit}
-          className="p-4 border-t border-slate-200 dark:border-[#1B2B4B] space-y-2"
+          className="p-4 border-t border-white/25 dark:border-white/10 space-y-2"
         >
           {attachment && (
-            <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#111F42] text-xs text-slate-700 dark:text-slate-200">
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-xl glass-subcard text-xs text-slate-700 dark:text-slate-200">
               <span className="truncate">Attachment: {attachment.name}</span>
               <button
                 type="button"
@@ -382,7 +401,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-[#243963] flex items-center justify-center text-slate-600 dark:text-[#9BAAC4] hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              className="min-h-[44px] min-w-[44px] rounded-2xl glass-subcard flex items-center justify-center text-slate-600 dark:text-[#CBD5E1] hover:text-slate-900 dark:hover:text-white cursor-pointer"
               title="Attach image or document"
             >
               <Paperclip className="w-4 h-4" />
@@ -392,12 +411,13 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={`Message ${personality.assistantName}...`}
-              className="flex-1 min-h-[44px] px-4 rounded-xl bg-slate-50 dark:bg-[#070F22] border border-slate-200 dark:border-[#1B2B4B] text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1677FF] dark:focus:border-[#00D9FF]"
+              className="flex-1 min-h-[44px] px-4 rounded-2xl glass-subcard text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
             />
             <button
               type="submit"
               disabled={(!input.trim() && !attachment) || orbState === "processing"}
-              className="min-h-[44px] px-4 rounded-xl bg-[#1677FF] hover:bg-[#1262D6] disabled:opacity-45 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              style={{ backgroundColor: "var(--accent-primary)", color: "#0F172A" }}
+              className="min-h-[44px] px-4 rounded-2xl hover:opacity-90 disabled:opacity-45 text-sm font-semibold inline-flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap"
             >
               <Send className="w-4 h-4" />
               <span className="hidden sm:inline">Send</span>

@@ -47,6 +47,8 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Prepare Release APK Asset
@@ -71,8 +73,8 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
           name: MyLife AI Android ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
           body: |
-            Automated Android APK build for **MyLife AI** (`minSdk 29` / Android 10+, `targetSdk 35`).
-            Download **MyLifeAI-android.apk** below to install on Android.
+            Automated Android APK build for **MyLife AI** (`minSdk 26` / Android 8.0+, `targetSdk 35`).
+            Download **MyLifeAI-android.apk** below to install on Android. If you previously installed an older APK with a different signing certificate, uninstall the older app first.
           files: |
             release-assets/MyLifeAI-android.apk
             release-assets/app-debug.apk

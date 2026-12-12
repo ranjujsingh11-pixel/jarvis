@@ -54,29 +54,47 @@ interface AIProvider {
 }
 
 /**
- * Communicates strictly with the secure server-side Gemini proxy deployed on the Shared App URL.
- * Never embeds secret API keys inside the Android APK.
+ * Communicates strictly with the secure server-side Gemini proxy deployed on the Shared App URL
+ * (or user-configured proxy URL in Settings). Never embeds secret API keys inside the Android APK.
  */
 class BackendProxyGeminiProvider(
+    private val customBaseUrlProvider: () -> String = { "" },
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 ) : AIProvider {
     override val providerId: String = "gemini"
-    private val baseUrl = BuildConfig.AI_PROXY_BASE_URL.trimEnd('/')
+
+    private fun resolveBaseUrl(): String {
+        val override = customBaseUrlProvider().trim().trimEnd('/')
+        val base = if (override.startsWith("http://") || override.startsWith("https://")) {
+            override
+        } else {
+            BuildConfig.AI_PROXY_BASE_URL.trim().trimEnd('/')
+        }
+        return base
+    }
 
     override suspend fun checkStatus(): AIProviderStatus = withContext(Dispatchers.IO) {
+        val baseUrl = resolveBaseUrl()
         runCatching {
             val req = Request.Builder()
                 .url("$baseUrl/api/ai/status?provider=gemini")
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
-                val json = JSONObject(resp.body?.string().orEmpty().ifEmpty { "{}" })
+                if (resp.code == 404) {
+                    return@use AIProviderStatus(
+                        configured = false,
+                        message = "Backend returned HTTP 404 (not published yet). Publish your AI Studio app or switch to Offline Local Mode in Settings."
+                    )
+                }
+                val body = resp.body?.string().orEmpty().ifEmpty { "{}" }
+                val json = runCatching { JSONObject(body) }.getOrNull() ?: JSONObject()
                 AIProviderStatus(
                     configured = json.optBoolean("configured", false),
-                    message = json.optString("message", "Unable to verify Gemini status.")
+                    message = json.optString("message", "Unable to verify Gemini status (HTTP ${resp.code}).")
                 )
             }
         }.getOrElse {
@@ -93,6 +111,7 @@ class BackendProxyGeminiProvider(
         ragChunks: List<KnowledgeChunkEntity>,
         contextSummary: String
     ): AIResponse = withContext(Dispatchers.IO) {
+        val baseUrl = resolveBaseUrl()
         val payload = JSONObject().apply {
             put("providerId", "gemini")
             put("message", prompt)
@@ -143,7 +162,7 @@ class BackendProxyGeminiProvider(
                 val json = runCatching { JSONObject(bodyStr) }.getOrNull() ?: JSONObject()
                 if (!resp.isSuccessful) {
                     val errMsg = if (resp.code == 404) {
-                        "AI backend returned HTTP 404. Publish your AI Studio app so the Shared URL is live, or switch to Offline Local Mode in Settings."
+                        "AI backend returned HTTP 404. Click Publish in AI Studio so the Shared URL is live, or set a custom server URL / Offline Local Mode in Settings."
                     } else {
                         json.optString("message", "").ifBlank { "AI service returned HTTP ${resp.code}" }
                     }
@@ -180,6 +199,7 @@ class BackendProxyGeminiProvider(
         personality: PersonalityConfig,
         model: String
     ): List<String> = withContext(Dispatchers.IO) {
+        val baseUrl = resolveBaseUrl()
         val payload = JSONObject().apply {
             put("providerId", "gemini")
             put("summaryPayload", summaryPayload)
@@ -210,6 +230,7 @@ class BackendProxyGeminiProvider(
         mimeType: String,
         fileName: String
     ): String = withContext(Dispatchers.IO) {
+        val baseUrl = resolveBaseUrl()
         val payload = JSONObject().apply {
             put("base64Data", base64Data)
             put("mimeType", mimeType)
@@ -227,6 +248,7 @@ class BackendProxyGeminiProvider(
     }
 
     suspend fun synthesizeSpeech(text: String, voiceName: String, style: String): String? = withContext(Dispatchers.IO) {
+        val baseUrl = resolveBaseUrl()
         val payload = JSONObject().apply {
             put("text", text)
             put("voiceName", voiceName)
@@ -239,7 +261,11 @@ class BackendProxyGeminiProvider(
         runCatching {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) null
-                else JSONObject(resp.body?.string().orEmpty()).optString("audioBase64", "").takeIf { it.isNotBlank() }
+                else {
+                    val json = JSONObject(resp.body?.string().orEmpty())
+                    if (json.optBoolean("fallback", false)) null
+                    else json.optString("audioBase64", "").takeIf { it.isNotBlank() && it != "null" }
+                }
             }
         }.getOrNull()
     }

@@ -39,6 +39,7 @@ fun SettingsScreen(
     val s = state.settings
     var nameInput by remember(s.userName) { mutableStateOf(s.userName) }
     var wakePhraseInput by remember(s.wakePhrase) { mutableStateOf(s.wakePhrase) }
+    var backendUrlInput by remember(s.backendUrl) { mutableStateOf(s.backendUrl) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -72,8 +73,8 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column {
-                        Text("Futuristic Dark Interface", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Deep Navy & Neon Cyan HUD", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("iOS Liquid Glass Dark Mode", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Frosted translucent glass & luminous accent orbs", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = s.darkTheme,
@@ -145,13 +146,44 @@ fun SettingsScreen(
                     fontSize = 12.sp,
                     color = if (state.aiConfigured) MyLifeColors.NeonCyan else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Backend Proxy: ${BuildConfig.AI_PROXY_BASE_URL}",
+                    text = "Active Proxy: ${s.backendUrl.ifBlank { BuildConfig.AI_PROXY_BASE_URL }}",
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = backendUrlInput,
+                        onValueChange = { backendUrlInput = it },
+                        label = { Text("Custom Proxy URL (optional)") },
+                        placeholder = { Text(BuildConfig.AI_PROXY_BASE_URL, fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(onClick = {
+                        onUpdateSettings(s.copy(backendUrl = backendUrlInput.trim()))
+                        onRefreshStatus()
+                    }) { Text("Apply & Test") }
+                }
+                if (s.backendUrl.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(
+                        onClick = {
+                            backendUrlInput = ""
+                            onUpdateSettings(s.copy(backendUrl = ""))
+                            onRefreshStatus()
+                        },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text("Reset to default app URL", fontSize = 11.sp)
+                    }
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
