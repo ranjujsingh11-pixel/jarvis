@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  BackgroundJob,
   BudgetRule,
   ChatMessage,
   FitnessGoal,
@@ -13,6 +14,8 @@ import type {
   StudySubject,
   TaskItem,
   Transaction,
+  UsageMetrics,
+  WhatsAppMessageItem,
 } from "../types/mylife";
 
 export interface MyLifeDataSnapshot {
@@ -28,6 +31,9 @@ export interface MyLifeDataSnapshot {
   knowledgeDocs: KnowledgeDocument[];
   knowledgeChunks: KnowledgeChunk[];
   messages: ChatMessage[];
+  backgroundJobs: BackgroundJob[];
+  whatsappInbox: WhatsAppMessageItem[];
+  usageMetrics: UsageMetrics;
   personality: PersonalityConfig;
   settings: AppSettings;
   dailyInsights: {
@@ -50,7 +56,15 @@ export const DEFAULT_PERSONALITY: PersonalityConfig = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   userName: "Explorer",
+  hasCompletedOnboarding: false,
+  authMode: "guest",
   theme: "dark",
+  accentPalette: "neon-duo",
+  iconDesign: "orbit",
+  planTier: "pro",
+  overnightAutoRun: true,
+  sleepWindowStart: "23:00",
+  sleepWindowEnd: "07:00",
   aiProvider: "gemini",
   aiModel: "gemini-4-hydrogen",
   wakeWordEnabled: false,
@@ -71,6 +85,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
 };
 
+export const DEFAULT_USAGE_METRICS: UsageMetrics = {
+  aiCallsToday: 0,
+  backgroundTasksDone: 0,
+  messagesTriaged: 0,
+  minutesSavedEstimate: 0,
+  lastResetDate: new Date().toISOString().slice(0, 10),
+};
+
 export const DEFAULT_SNAPSHOT: MyLifeDataSnapshot = {
   tasks: [],
   reminders: [],
@@ -88,6 +110,9 @@ export const DEFAULT_SNAPSHOT: MyLifeDataSnapshot = {
   knowledgeDocs: [],
   knowledgeChunks: [],
   messages: [],
+  backgroundJobs: [],
+  whatsappInbox: [],
+  usageMetrics: DEFAULT_USAGE_METRICS,
   personality: DEFAULT_PERSONALITY,
   settings: DEFAULT_SETTINGS,
   dailyInsights: null,
@@ -134,6 +159,11 @@ function mergeWithDefaults(raw: Partial<MyLifeDataSnapshot> | null | undefined):
     knowledgeDocs: Array.isArray(raw.knowledgeDocs) ? raw.knowledgeDocs : [],
     knowledgeChunks: Array.isArray(raw.knowledgeChunks) ? raw.knowledgeChunks : [],
     messages: Array.isArray(raw.messages) ? raw.messages : [],
+    backgroundJobs: Array.isArray(raw.backgroundJobs) ? raw.backgroundJobs : [],
+    whatsappInbox: Array.isArray(raw.whatsappInbox) ? raw.whatsappInbox : [],
+    usageMetrics: raw.usageMetrics
+      ? { ...DEFAULT_USAGE_METRICS, ...raw.usageMetrics }
+      : { ...DEFAULT_USAGE_METRICS },
     personality: raw.personality ? { ...DEFAULT_PERSONALITY, ...raw.personality } : { ...DEFAULT_PERSONALITY },
     settings: raw.settings
       ? {

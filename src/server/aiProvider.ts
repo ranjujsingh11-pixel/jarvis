@@ -41,6 +41,37 @@ export interface AIChatOutput {
   modelUsed: string;
 }
 
+export interface AIBackgroundTaskInput {
+  title: string;
+  prompt: string;
+  category: "research" | "draft" | "plan" | "summary";
+  personality: PersonalityConfig;
+  model: string;
+  memories: { category: string; title: string; content: string }[];
+  contextSummary: string;
+}
+
+export interface AIBackgroundTaskOutput {
+  output: string;
+  modelUsed: string;
+}
+
+export interface AIMessageTriageInput {
+  channel: "gmail" | "whatsapp";
+  sender: string;
+  subject?: string;
+  body: string;
+  personality: PersonalityConfig;
+  model: string;
+  userName: string;
+}
+
+export interface AIMessageTriageOutput {
+  priority: "urgent" | "normal" | "low";
+  summary: string;
+  suggestedReply: string;
+}
+
 export interface AIProvider {
   readonly id: string;
   getStatus(): AIStatusResult;
@@ -48,6 +79,8 @@ export interface AIProvider {
   generateInsights(summaryPayload: string, personality: PersonalityConfig, model: string): Promise<string[]>;
   extractDocument(base64Data: string, mimeType: string, fileName: string): Promise<string>;
   synthesizeSpeech(text: string, voiceName: string, style: string): Promise<string>;
+  completeBackgroundTask(input: AIBackgroundTaskInput): Promise<AIBackgroundTaskOutput>;
+  triageAndDraftMessage(input: AIMessageTriageInput): Promise<AIMessageTriageOutput>;
 }
 
 const VALID_MODELS = new Set(["gemini-4-hydrogen", "gemini-3.5-flash-lite"]);
@@ -238,7 +271,20 @@ const TOOL_DECLARATIONS: FunctionDeclaration[] = [
 ];
 
 function buildSystemInstruction(input: AIChatInput): string {
-  const { personality, memories, ragChunks, contextSummary } = input;
+  const personality = input.personality ?? {
+    assistantName: "MyLife AI",
+    preset: "jarvis",
+    tone: "Calm, intelligent, politely direct",
+    responseLength: "balanced",
+    language: "English",
+    formality: 70,
+    humorLevel: 25,
+    voiceName: "Charon",
+    customPrompt: "",
+  };
+  const memories = Array.isArray(input.memories) ? input.memories : [];
+  const ragChunks = Array.isArray(input.ragChunks) ? input.ragChunks : [];
+  const contextSummary = input.contextSummary || "";
   const presetDirections: Record<string, string> = {
     jarvis:
       "You are modeled after JARVIS: calm, hyper-capable, articulate, politely direct, subtly witty when appropriate, and deeply organized.",
@@ -329,7 +375,7 @@ export class GeminiProvider implements AIProvider {
     const model = VALID_MODELS.has(input.model) ? input.model : "gemini-4-hydrogen";
     const systemInstruction = buildSystemInstruction(input);
 
-    const contents: Content[] = input.history.slice(-12).map((h) => ({
+    const contents: Content[] = (Array.isArray(input.history) ? input.history : []).slice(-12).map((h) => ({
       role: h.role === "assistant" ? "model" : "user",
       parts: [{ text: h.content }],
     }));
@@ -405,7 +451,7 @@ export class GeminiProvider implements AIProvider {
             finalText ||
             `Completed ${actions.map((a) => a.name.replace(/_/g, " ")).join(", ")}.`,
           actions,
-          citations: input.ragChunks,
+          citations: Array.isArray(input.ragChunks) ? input.ragChunks : [],
           modelUsed: model,
         };
       }
@@ -414,7 +460,7 @@ export class GeminiProvider implements AIProvider {
     return {
       reply: (response1.text || "").trim() || "I processed your request, though no text response was returned.",
       actions,
-      citations: input.ragChunks,
+      citations: Array.isArray(input.ragChunks) ? input.ragChunks : [],
       modelUsed: model,
     };
   }
@@ -431,7 +477,7 @@ export class GeminiProvider implements AIProvider {
       contents: [
         "Generate 3 crisp, actionable daily insights strictly based on the user's actual data below.",
         "If a category has zero entries, do NOT invent statistics for it—only comment on real recorded numbers or gently note what hasn't been logged yet.",
-        `Tone: ${personality.preset} (${personality.tone}).`,
+        `Tone: ${personality?.preset || "jarvis"} (${personality?.tone || "calm and insightful"}).`,
         "",
         "USER DATA:",
         summaryPayload,
@@ -482,7 +528,7 @@ export class GeminiProvider implements AIProvider {
   async synthesizeSpeech(text: string, voiceName: string, style: string): Promise<string> {
     const { ttsAi } = getClients();
     const cleanText = text.replace(/[*_`#]/g, "").slice(0, 900);
-    const allowedVoices = new Set(["Puck", "Charon", "Kore", "Fenrir", "Zephyr"]);
+    const allowedVoices = new Set(["Puck", "Charon", "Kore", "Fenrir", "Zephyr", "Aoede"]);
     const selectedVoice = allowedVoices.has(voiceName) ? voiceName : "Charon";
 
     const response = await ttsAi.models.generateContent({
@@ -515,6 +561,99 @@ export class GeminiProvider implements AIProvider {
       throw new AIProviderError("TTS_EMPTY", "No audio payload was returned by the TTS model.");
     }
     return base64Audio;
+  }
+
+  async completeBackgroundTask(input: AIBackgroundTaskInput): Promise<AIBackgroundTaskOutput> {
+    const { ai } = getClients();
+    const model = VALID_MODELS.has(input.model) ? input.model : "gemini-4-hydrogen";
+    const memoryLines = (Array.isArray(input.memories) ? input.memories : [])
+      .slice(0, 12)
+      .map((m) => `- ${m.title}: ${m.content}`)
+      .join("\n");
+
+    const promptText = [
+      `You are ${input.personality?.assistantName || "MyLife AI"} completing an autonomous background task while the user rests or works.`,
+      `Task Category: ${input.category}`,
+      `Task Title: ${input.title}`,
+      `Instructions: ${input.prompt}`,
+      `Tone: ${input.personality?.tone || "Calm, executive, and clear"}. Language: ${input.personality?.language || "English"}.`,
+      "",
+      "USER CONTEXT:",
+      input.contextSummary || "No user context available.",
+      "",
+      "RELEVANT MEMORIES:",
+      memoryLines || "None.",
+      "",
+      "Deliver a complete, ready-to-use Morning Briefing result (clear summary, concrete deliverable, and recommended next actions). Do not invent facts or personal metrics.",
+    ].join("\n");
+
+    const response = await ai.models.generateContent({
+      model,
+      contents: promptText,
+    });
+
+    const text = (response.text || "").trim();
+    if (!text) {
+      throw new AIProviderError("TASK_EMPTY", "Background task produced an empty response.");
+    }
+    return { output: text, modelUsed: model };
+  }
+
+  async triageAndDraftMessage(input: AIMessageTriageInput): Promise<AIMessageTriageOutput> {
+    const { ai } = getClients();
+    const model = VALID_MODELS.has(input.model) ? input.model : "gemini-4-hydrogen";
+
+    const response = await ai.models.generateContent({
+      model,
+      contents: [
+        `Triage this ${input.channel.toUpperCase()} message for ${input.userName || "the user"} and draft a natural, ready-to-send reply.`,
+        `Assistant Tone: ${input.personality?.tone || "Polite, crisp, and helpful"}. Language: ${input.personality?.language || "English"}.`,
+        `Sender: ${input.sender}`,
+        input.subject ? `Subject: ${input.subject}` : "",
+        `Message:\n${input.body.slice(0, 3500)}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            priority: {
+              type: Type.STRING,
+              description: "One of: urgent, normal, low",
+            },
+            summary: {
+              type: Type.STRING,
+              description: "1-2 sentence executive summary of what the sender wants.",
+            },
+            suggestedReply: {
+              type: Type.STRING,
+              description: "A polite, concise reply ready for the user to review and send.",
+            },
+          },
+          required: ["priority", "summary", "suggestedReply"],
+        },
+      },
+    });
+
+    const raw = (response.text || "{}").trim();
+    try {
+      const parsed = JSON.parse(raw) as Partial<AIMessageTriageOutput>;
+      const priority =
+        parsed.priority === "urgent" || parsed.priority === "low" ? parsed.priority : "normal";
+      return {
+        priority,
+        summary: String(parsed.summary || "Message reviewed.").trim(),
+        suggestedReply: String(parsed.suggestedReply || "").trim(),
+      };
+    } catch {
+      return {
+        priority: "normal",
+        summary: "Reviewed message content.",
+        suggestedReply: raw,
+      };
+    }
   }
 }
 

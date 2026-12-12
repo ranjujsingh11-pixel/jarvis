@@ -142,8 +142,13 @@ class BackendProxyGeminiProvider(
                 val bodyStr = resp.body?.string().orEmpty()
                 val json = runCatching { JSONObject(bodyStr) }.getOrNull() ?: JSONObject()
                 if (!resp.isSuccessful) {
+                    val errMsg = if (resp.code == 404) {
+                        "AI backend returned HTTP 404. Publish your AI Studio app so the Shared URL is live, or switch to Offline Local Mode in Settings."
+                    } else {
+                        json.optString("message", "").ifBlank { "AI service returned HTTP ${resp.code}" }
+                    }
                     AIResponse(
-                        reply = json.optString("message", "AI service returned HTTP ${resp.code}"),
+                        reply = errMsg,
                         isOfflineOrError = true
                     )
                 } else {
@@ -219,5 +224,23 @@ class BackendProxyGeminiProvider(
                 if (!resp.isSuccessful) "" else JSONObject(resp.body?.string().orEmpty()).optString("text", "")
             }
         }.getOrDefault("")
+    }
+
+    suspend fun synthesizeSpeech(text: String, voiceName: String, style: String): String? = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("text", text)
+            put("voiceName", voiceName)
+            put("style", style)
+        }
+        val req = Request.Builder()
+            .url("$baseUrl/api/ai/tts")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else JSONObject(resp.body?.string().orEmpty()).optString("audioBase64", "").takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
     }
 }

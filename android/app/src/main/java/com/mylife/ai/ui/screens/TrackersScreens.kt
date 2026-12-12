@@ -72,7 +72,7 @@ fun FitnessScreen(
                     progress = { (todaySteps.toFloat() / goal).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(8.dp),
                     color = MyLifeColors.NeonCyan,
-                    trackColor = MyLifeColors.HairlineBorder
+                    trackColor = MaterialTheme.colorScheme.outlineVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -354,7 +354,7 @@ fun ExpensesScreen(
                         progress = { ratio },
                         modifier = Modifier.fillMaxWidth().height(6.dp),
                         color = if (spent > rule.monthlyLimit) MaterialTheme.colorScheme.error else MyLifeColors.NeonCyan,
-                        trackColor = MyLifeColors.HairlineBorder
+                        trackColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 }
             }
@@ -544,7 +544,7 @@ fun StudyScreen(
                     progress = { ratio },
                     modifier = Modifier.fillMaxWidth().height(6.dp),
                     color = MyLifeColors.NeonCyan,
-                    trackColor = MyLifeColors.HairlineBorder
+                    trackColor = MaterialTheme.colorScheme.outlineVariant
                 )
             }
         }

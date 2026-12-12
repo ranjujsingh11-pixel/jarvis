@@ -16,9 +16,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.mylife.ai.models.AppSettings
 import com.mylife.ai.models.LifeScoreCategories
 import com.mylife.ai.models.SubScreen
+import com.mylife.ai.ui.components.BrandLogo
 import com.mylife.ai.ui.components.LifeScoreRing
 import com.mylife.ai.ui.components.MyLifeCard
 import com.mylife.ai.ui.theme.MyLifeColors
@@ -130,8 +132,8 @@ fun InsightsScreen(
                 LinearProgressIndicator(
                     progress = { if (dim.enabled) (dim.score / 100f).coerceIn(0f, 1f) else 0f },
                     modifier = Modifier.fillMaxWidth().height(6.dp),
-                    color = if (dim.enabled) MyLifeColors.NeonCyan else MyLifeColors.HairlineBorder,
-                    trackColor = MyLifeColors.HairlineBorder
+                    color = if (dim.enabled) MyLifeColors.NeonCyan else MaterialTheme.colorScheme.outlineVariant,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(dim.summary, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -188,7 +190,8 @@ private data class ProfileNavItem(
 @Composable
 fun ProfileScreen(
     state: MyLifeUiState,
-    onOpenSubScreen: (SubScreen) -> Unit
+    onOpenSubScreen: (SubScreen) -> Unit,
+    onSignOut: () -> Unit
 ) {
     val modules = listOf(
         ProfileNavItem(SubScreen.PERSONALITY, "Personality Studio", "${state.personality.assistantName} · ${state.personality.preset.label}", Icons.Default.Psychology),
@@ -208,15 +211,44 @@ fun ProfileScreen(
     ) {
         item {
             MyLifeCard {
-                Text("MyLife AI Profile", fontSize = 12.sp, color = MyLifeColors.NeonCyan, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(state.settings.userName, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BrandLogo(
+                        size = 46.dp,
+                        design = state.settings.iconDesign,
+                        palette = state.settings.accentPalette
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (state.settings.authMode == "google" && state.settings.accountEmail.isNotBlank()) {
+                                "Google · ${state.settings.accountEmail}"
+                            } else {
+                                "Local Guest Mode"
+                            },
+                            fontSize = 11.sp,
+                            color = MyLifeColors.NeonCyan,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(state.settings.userName, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Your Life. Your Intelligence. Your Control.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onSignOut,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (state.settings.authMode == "google") "Switch Account / Sign Out" else "Connect Google / Switch Profile",
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
 

@@ -34,6 +34,7 @@ data class MyLifeUiState(
     val insightsLoading: Boolean = false,
     val dailyInsights: List<String> = emptyList(),
     val statusToast: String? = null,
+    val settingsLoaded: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val personality: PersonalityConfig = PersonalityConfig(),
     val tasks: List<TaskEntity> = emptyList(),
@@ -77,7 +78,7 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             prefs.settingsFlow.collect { s ->
                 _uiState.update { curr ->
-                    curr.copy(settings = s).recalculateLifeScore()
+                    curr.copy(settingsLoaded = true, settings = s).recalculateLifeScore()
                 }
             }
         }
@@ -172,6 +173,31 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openSubScreen(screen: SubScreen) {
         _uiState.update { it.copy(subScreen = screen) }
+    }
+
+    fun completeOnboarding(userName: String, authMode: String, accountEmail: String) {
+        val next = _uiState.value.settings.copy(
+            userName = userName.trim().ifBlank { "Explorer" },
+            authMode = authMode,
+            accountEmail = accountEmail.trim(),
+            hasCompletedOnboarding = true
+        )
+        viewModelScope.launch {
+            prefs.saveSettings(next)
+            _uiState.update { it.copy(activeTab = PrimaryTab.HOME, subScreen = SubScreen.NONE) }
+        }
+    }
+
+    fun signOutToWelcome() {
+        val next = _uiState.value.settings.copy(
+            hasCompletedOnboarding = false,
+            authMode = "guest",
+            accountEmail = ""
+        )
+        viewModelScope.launch {
+            prefs.saveSettings(next)
+            _uiState.update { it.copy(subScreen = SubScreen.NONE) }
+        }
     }
 
     fun showToast(message: String) {
@@ -357,11 +383,11 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun previewPersonalityVoice(cfg: PersonalityConfig) {
-        voiceEngine.speak(
+        val s = _uiState.value
+        speakWithCloudFallback(
             text = "Greetings. I am ${cfg.assistantName}, configured in ${cfg.preset.label} mode.",
-            language = cfg.language,
-            onStart = { _uiState.update { it.copy(orbState = OrbState.SPEAKING) } },
-            onDone = { _uiState.update { it.copy(orbState = OrbState.IDLE) } }
+            cfg = cfg,
+            tryCloud = s.settings.aiProvider == "gemini" && s.aiConfigured
         )
     }
 
@@ -659,12 +685,44 @@ class MyLifeViewModel(application: Application) : AndroidViewModel(application) 
     private fun speakIfEnabled(text: String) {
         val s = _uiState.value
         if (!s.settings.voiceOutputEnabled) return
-        voiceEngine.speak(
-            text = text,
-            language = s.personality.language,
-            onStart = { _uiState.update { it.copy(orbState = OrbState.SPEAKING) } },
-            onDone = { _uiState.update { it.copy(orbState = OrbState.IDLE) } }
-        )
+        speakWithCloudFallback(text, s.personality, s.settings.aiProvider == "gemini" && s.aiConfigured)
+    }
+
+    private fun speakWithCloudFallback(text: String, cfg: PersonalityConfig, tryCloud: Boolean) {
+        if (!tryCloud) {
+            voiceEngine.speak(
+                text = text,
+                language = cfg.language,
+                onStart = { _uiState.update { it.copy(orbState = OrbState.SPEAKING) } },
+                onDone = { _uiState.update { it.copy(orbState = OrbState.IDLE) } }
+            )
+            return
+        }
+        viewModelScope.launch {
+            val wavBase64 = aiProvider.synthesizeSpeech(text, cfg.voiceName, cfg.tone)
+            if (!wavBase64.isNullOrBlank()) {
+                voiceEngine.playWavBase64(
+                    base64Wav = wavBase64,
+                    onStart = { _uiState.update { it.copy(orbState = OrbState.SPEAKING) } },
+                    onDone = { _uiState.update { it.copy(orbState = OrbState.IDLE) } },
+                    onFallback = {
+                        voiceEngine.speak(
+                            text = text,
+                            language = cfg.language,
+                            onStart = { _uiState.update { it.copy(orbState = OrbState.SPEAKING) } },
+                            onDone = { _uiState.update { it.copy(orbState = OrbState.IDLE) } }
+                        )
+                    }
+                )
+            } else {
+                voiceEngine.speak(
+                    text = text,
+                    language = cfg.language,
+                    onStart = { _uiState.update { it.copy(orbState = OrbState.SPEAKING) } },
+                    onDone = { _uiState.update { it.copy(orbState = OrbState.IDLE) } }
+                )
+            }
+        }
     }
 
     private fun handleOfflineCommand(text: String): String {

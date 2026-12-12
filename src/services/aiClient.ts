@@ -1,6 +1,10 @@
 import type {
+  AIBackgroundTaskInput,
+  AIBackgroundTaskOutput,
   AIChatInput,
   AIChatOutput,
+  AIMessageTriageInput,
+  AIMessageTriageOutput,
   AIStatusResult,
 } from "../server/aiProvider";
 import type { PersonalityConfig } from "../types/mylife";
@@ -79,4 +83,34 @@ export async function extractDocumentTextViaAI(payload: {
     throw new Error(data?.message || "Failed to extract document text.");
   }
   return String(data?.text || "");
+}
+
+export async function runBackgroundTaskViaAI(
+  payload: AIBackgroundTaskInput & { providerId: string }
+): Promise<AIBackgroundTaskOutput> {
+  const res = await fetch("/api/ai/background-task", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message || "Failed to complete background task.");
+  }
+  return data as AIBackgroundTaskOutput;
+}
+
+export async function triageMessageViaAI(
+  payload: AIMessageTriageInput & { providerId: string }
+): Promise<AIMessageTriageOutput> {
+  const res = await fetch("/api/ai/triage-message", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message || "Failed to triage message.");
+  }
+  return data as AIMessageTriageOutput;
 }

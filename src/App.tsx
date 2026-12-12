@@ -1,15 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
+  Download,
   Home,
   LayoutList,
+  Mail,
   Mic,
+  Moon,
+  Search,
   Sparkles,
+  Sun,
   TrendingUp,
   User,
   X,
+  Zap,
 } from "lucide-react";
+import type { User as FirebaseUser } from "firebase/auth";
 import { AssistantView } from "./components/AssistantView";
+import { AutopilotView, isWithinSleepWindow } from "./components/AutopilotView";
+import { ACCENT_PALETTES, BrandLogo } from "./components/BrandLogo";
 import { HomeDashboard } from "./components/HomeDashboard";
 import { InsightsView } from "./components/InsightsView";
 import {
@@ -22,6 +31,7 @@ import {
   FitnessView,
   StudyView,
 } from "./components/LifeTrackers";
+import { MessagesHub } from "./components/MessagesHub";
 import { PlannerModule } from "./components/PlannerModule";
 import {
   PrivacyView,
@@ -29,6 +39,13 @@ import {
   SettingsView,
 } from "./components/ProfileAndSettings";
 import { OfflineIndicator } from "./components/PWAInstallButton";
+import { WelcomeScreen } from "./components/WelcomeScreen";
+import {
+  signInWithGoogle,
+  signOutAccount,
+  subscribeToAuth,
+  syncUserProfileToFirestore,
+} from "./firebase";
 import {
   clearAllStoredData,
   DEFAULT_SNAPSHOT,
@@ -41,6 +58,7 @@ import {
   extractDocumentTextViaAI,
   fetchAIStatus,
   fetchDailyInsightsFromAI,
+  runBackgroundTaskViaAI,
   sendChatToAI,
 } from "./services/aiClient";
 import { SingleClapDetector } from "./services/clapDetector";
@@ -50,6 +68,7 @@ import {
 } from "./services/voiceService";
 import type {
   AppSettings,
+  BackgroundJob,
   ChatMessage,
   ExecutedToolAction,
   FitnessGoal,
@@ -66,6 +85,7 @@ import type {
   SubScreen,
   TaskItem,
   Transaction,
+  WhatsAppMessageItem,
 } from "./types/mylife";
 import { calculateLifeScore, getTodayIso } from "./utils/lifeScore";
 import { chunkDocumentContent, retrieveRelevantChunks } from "./utils/rag";
@@ -74,12 +94,32 @@ function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const SCREEN_TITLES: Record<string, string> = {
+  home: "MyLife Studio",
+  planner: "Smart Planner",
+  assistant: "Voice Assistant",
+  messages: "Messages Hub",
+  autopilot: "Overnight Autopilot",
+  insights: "Life Insights",
+  profile: "Profile & Modules",
+  personality: "Personality Studio",
+  memory: "AI Memory",
+  knowledge: "Knowledge Hub",
+  fitness: "Fitness Tracker",
+  expenses: "Expense Tracker",
+  study: "Study Tracker",
+  settings: "Appearance & Settings",
+  privacy: "Privacy & Control",
+};
+
 export default function App() {
   const [snapshot, setSnapshot] = useState<MyLifeDataSnapshot>(DEFAULT_SNAPSHOT);
   const [hydrated, setHydrated] = useState(false);
 
   const [activeTab, setActiveTab] = useState<PrimaryTab>("home");
   const [subScreen, setSubScreen] = useState<SubScreen>("none");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const [orbState, setOrbState] = useState<OrbState>("idle");
   const [audioLevel, setAudioLevel] = useState(0);
@@ -90,11 +130,15 @@ export default function App() {
   const [aiConfigured, setAiConfigured] = useState(false);
   const [aiStatusMessage, setAiStatusMessage] = useState("Checking AI provider...");
   const [insightsLoading, setInsightsLoading] = useState(false);
+  const [runningQueue, setRunningQueue] = useState(false);
   const [pendingMemories, setPendingMemories] = useState<PendingMemoryProposal[]>([]);
   const [bannerToast, setBannerToast] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
 
   const voiceRef = useRef<VoiceAssistantController | null>(null);
   const clapRef = useRef<SingleClapDetector | null>(null);
+  const runningQueueRef = useRef(false);
   const snapshotRef = useRef<MyLifeDataSnapshot>(snapshot);
   snapshotRef.current = snapshot;
 
@@ -105,7 +149,36 @@ export default function App() {
     }, 4500);
   }, []);
 
-  // Load persisted data & check server AI status
+  const recordUsage = useCallback(
+    (delta: {
+      aiCalls?: number;
+      backgroundTasks?: number;
+      messagesTriaged?: number;
+      minutesSaved?: number;
+    }) => {
+      const today = getTodayIso();
+      setSnapshot((prev) => {
+        const isNewDay = prev.usageMetrics.lastResetDate !== today;
+        return {
+          ...prev,
+          usageMetrics: {
+            aiCallsToday:
+              (isNewDay ? 0 : prev.usageMetrics.aiCallsToday) + (delta.aiCalls || 0),
+            backgroundTasksDone:
+              prev.usageMetrics.backgroundTasksDone + (delta.backgroundTasks || 0),
+            messagesTriaged:
+              prev.usageMetrics.messagesTriaged + (delta.messagesTriaged || 0),
+            minutesSavedEstimate:
+              prev.usageMetrics.minutesSavedEstimate + (delta.minutesSaved || 0),
+            lastResetDate: today,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  // Load persisted data, auth state, and check server AI status
   useEffect(() => {
     let mounted = true;
     loadSnapshot().then((loaded) => {
@@ -118,8 +191,29 @@ export default function App() {
       setAiConfigured(status.configured);
       setAiStatusMessage(status.message);
     });
+    const unsubscribeAuth = subscribeToAuth((user) => {
+      if (!mounted) return;
+      setAuthUser(user);
+      setAuthReady(true);
+      if (user) {
+        setSnapshot((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            hasCompletedOnboarding: true,
+            authMode: "google",
+            userName:
+              user.displayName ||
+              prev.settings.userName ||
+              user.email?.split("@")[0] ||
+              "Explorer",
+          },
+        }));
+      }
+    });
     return () => {
       mounted = false;
+      unsubscribeAuth();
     };
   }, []);
 
@@ -129,7 +223,7 @@ export default function App() {
     saveSnapshot(snapshot);
   }, [snapshot, hydrated]);
 
-  // Sync Dark / Light mode class on <html>
+  // Sync Dark / Light mode class + Accent Palette CSS variables on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (snapshot.settings.theme === "dark") {
@@ -137,7 +231,14 @@ export default function App() {
     } else {
       root.classList.remove("dark");
     }
-  }, [snapshot.settings.theme]);
+    const palette =
+      ACCENT_PALETTES[snapshot.settings.accentPalette] || ACCENT_PALETTES["neon-duo"];
+    root.style.setProperty("--accent-primary", palette.primary);
+    root.style.setProperty("--accent-secondary", palette.secondary);
+    root.style.setProperty("--accent-tertiary", palette.tertiary);
+    root.style.setProperty("--glow-left", palette.glowLeft);
+    root.style.setProperty("--glow-right", palette.glowRight);
+  }, [snapshot.settings.theme, snapshot.settings.accentPalette]);
 
   // Initialize voice controller
   useEffect(() => {
@@ -180,7 +281,15 @@ export default function App() {
 
   const navigateTarget = useCallback((target: string) => {
     const clean = target.toLowerCase().trim();
-    const tabs: PrimaryTab[] = ["home", "planner", "assistant", "insights", "profile"];
+    const tabs: PrimaryTab[] = [
+      "home",
+      "planner",
+      "assistant",
+      "messages",
+      "autopilot",
+      "insights",
+      "profile",
+    ];
     const subs: SubScreen[] = [
       "personality",
       "memory",
@@ -420,13 +529,107 @@ export default function App() {
     ].join("\n");
   }, []);
 
+  // Run queued overnight / background AI tasks sequentially
+  const handleRunBackgroundJobs = useCallback(
+    async (onlyJobId?: string) => {
+      if (runningQueueRef.current || !aiConfigured) return;
+      const snap = snapshotRef.current;
+      if (snap.settings.aiProvider === "offline-demo") {
+        showToast("Switch AI provider to Gemini to run background tasks.");
+        return;
+      }
+
+      const targets = snap.backgroundJobs.filter((j) =>
+        onlyJobId ? j.id === onlyJobId : j.status === "queued"
+      );
+      if (targets.length === 0) return;
+
+      runningQueueRef.current = true;
+      setRunningQueue(true);
+
+      for (const job of targets) {
+        setSnapshot((prev) => ({
+          ...prev,
+          backgroundJobs: prev.backgroundJobs.map((b) =>
+            b.id === job.id ? { ...b, status: "running" } : b
+          ),
+        }));
+
+        try {
+          const result = await runBackgroundTaskViaAI({
+            providerId: snap.settings.aiProvider,
+            title: job.title,
+            prompt: job.prompt,
+            category: job.category,
+            personality: snap.personality,
+            model: snap.settings.aiModel,
+            memories: snap.memories.map((m) => ({
+              category: m.category,
+              title: m.title,
+              content: m.content,
+            })),
+            contextSummary: buildContextSummary(snap),
+          });
+
+          setSnapshot((prev) => ({
+            ...prev,
+            backgroundJobs: prev.backgroundJobs.map((b) =>
+              b.id === job.id
+                ? {
+                    ...b,
+                    status: "completed",
+                    completedAt: new Date().toISOString(),
+                    output: result.output,
+                    error: undefined,
+                    reviewed: false,
+                  }
+                : b
+            ),
+          }));
+          recordUsage({ aiCalls: 1, backgroundTasks: 1, minutesSaved: 15 });
+          showToast(`Background AI finished: ${job.title}`);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Failed to complete job.";
+          setSnapshot((prev) => ({
+            ...prev,
+            backgroundJobs: prev.backgroundJobs.map((b) =>
+              b.id === job.id ? { ...b, status: "failed", error: msg } : b
+            ),
+          }));
+        }
+      }
+
+      runningQueueRef.current = false;
+      setRunningQueue(false);
+    },
+    [aiConfigured, buildContextSummary, recordUsage, showToast]
+  );
+
+  // Overnight sleep-window background scheduler
+  useEffect(() => {
+    if (!hydrated || !aiConfigured) return;
+    const checkSleepQueue = () => {
+      const snap = snapshotRef.current;
+      if (!snap.settings.overnightAutoRun) return;
+      if (runningQueueRef.current) return;
+      const hasQueued = snap.backgroundJobs.some((j) => j.status === "queued");
+      if (!hasQueued) return;
+      if (isWithinSleepWindow(snap.settings.sleepWindowStart, snap.settings.sleepWindowEnd)) {
+        void handleRunBackgroundJobs();
+      }
+    };
+    const timer = setInterval(checkSleepQueue, 45000);
+    return () => clearInterval(timer);
+  }, [hydrated, aiConfigured, handleRunBackgroundJobs]);
+
   const speakResponse = useCallback(
-    async (text: string, personality: PersonalityConfig) => {
-      if (!snapshotRef.current.settings.voiceOutputEnabled || !voiceRef.current) return;
+    async (text: string, personality: PersonalityConfig, forceSpeak = false) => {
+      if ((!forceSpeak && !snapshotRef.current.settings.voiceOutputEnabled) || !voiceRef.current) return;
       await voiceRef.current.speakText({
         text,
         voiceName: personality.voiceName,
         style: personality.tone,
+        language: personality.language,
         useCloudTts: aiConfigured && snapshotRef.current.settings.aiProvider === "gemini",
         onStart: () => setOrbState("speaking"),
         onEnd: () => setOrbState("idle"),
@@ -435,7 +638,6 @@ export default function App() {
     [aiConfigured]
   );
 
-  // Deterministic local command fallback when Offline Mode is chosen or AI is unconfigured
   const tryLocalNavigationOrOfflineReply = useCallback(
     (text: string): { reply: string; handled: boolean } => {
       const lower = text.toLowerCase().trim();
@@ -443,6 +645,14 @@ export default function App() {
         if (lower.includes("planner") || lower.includes("task")) {
           navigateTarget("planner");
           return { reply: "Certainly. Opening your Smart Planner.", handled: true };
+        }
+        if (lower.includes("message") || lower.includes("gmail") || lower.includes("whatsapp")) {
+          navigateTarget("messages");
+          return { reply: "Opening your Messages Hub.", handled: true };
+        }
+        if (lower.includes("autopilot") || lower.includes("sleep") || lower.includes("background")) {
+          navigateTarget("autopilot");
+          return { reply: "Opening Overnight Autopilot.", handled: true };
         }
         if (lower.includes("expense") || lower.includes("budget") || lower.includes("finance")) {
           navigateTarget("expenses");
@@ -521,14 +731,13 @@ export default function App() {
         messages: [...prev.messages, userMsg],
       }));
 
-      // If Offline Demo Mode is explicitly selected or AI is unconfigured
       if (snap.settings.aiProvider === "offline-demo" || !aiConfigured) {
         const local = tryLocalNavigationOrOfflineReply(trimmed);
         const replyText = local.handled
           ? local.reply
           : snap.settings.aiProvider === "offline-demo"
-          ? "Offline Local Mode is active. I can open modules (e.g. 'Open my planner', 'Show my expenses') or summarize local logs, while full conversational reasoning requires switching to Gemini."
-          : `Gemini AI is currently unconfigured (${aiStatusMessage}). Local navigation commands like "Open my planner" still operate offline.`;
+          ? "Offline Local Mode is active. Switch to Gemini in Settings for live reasoning and background automation."
+          : `Gemini AI is currently unconfigured (${aiStatusMessage}).`;
 
         const assistantMsg: ChatMessage = {
           id: uid("msg"),
@@ -570,6 +779,7 @@ export default function App() {
         });
 
         const executedDescriptions = executeToolActions(result.actions || []);
+        recordUsage({ aiCalls: 1, minutesSaved: 2 });
 
         const assistantMsg: ChatMessage = {
           id: uid("msg"),
@@ -609,6 +819,7 @@ export default function App() {
       aiStatusMessage,
       buildContextSummary,
       executeToolActions,
+      recordUsage,
       speakResponse,
       tryLocalNavigationOrOfflineReply,
     ]
@@ -743,6 +954,40 @@ export default function App() {
     [snapshot]
   );
 
+  // Live top-bar search across tasks, memories, docs, background deliverables, and WhatsApp items
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results: { label: string; kind: string; targetTab?: PrimaryTab; targetSub?: SubScreen }[] = [];
+
+    for (const t of snapshot.tasks) {
+      if (t.title.toLowerCase().includes(q) || t.notes.toLowerCase().includes(q)) {
+        results.push({ label: t.title, kind: "Task", targetTab: "planner" });
+      }
+    }
+    for (const m of snapshot.memories) {
+      if (m.title.toLowerCase().includes(q) || m.content.toLowerCase().includes(q)) {
+        results.push({ label: m.title, kind: "Memory", targetSub: "memory" });
+      }
+    }
+    for (const d of snapshot.knowledgeDocs) {
+      if (d.title.toLowerCase().includes(q)) {
+        results.push({ label: d.title, kind: "Document", targetSub: "knowledge" });
+      }
+    }
+    for (const b of snapshot.backgroundJobs) {
+      if (b.title.toLowerCase().includes(q)) {
+        results.push({ label: b.title, kind: "Autopilot", targetTab: "autopilot" });
+      }
+    }
+    for (const w of snapshot.whatsappInbox) {
+      if (w.sender.toLowerCase().includes(q) || w.message.toLowerCase().includes(q)) {
+        results.push({ label: `${w.sender}: ${w.message.slice(0, 32)}`, kind: "WhatsApp", targetTab: "messages" });
+      }
+    }
+    return results.slice(0, 6);
+  }, [searchQuery, snapshot]);
+
   const handleRefreshInsights = async () => {
     if (!lifeScore.hasData || !aiConfigured) return;
     setInsightsLoading(true);
@@ -753,6 +998,7 @@ export default function App() {
         personality: snapshot.personality,
         model: snapshot.settings.aiModel,
       });
+      recordUsage({ aiCalls: 1, minutesSaved: 3 });
       setSnapshot((prev) => ({
         ...prev,
         dailyInsights: {
@@ -805,483 +1051,883 @@ export default function App() {
     }));
   };
 
-  const navItems: { id: PrimaryTab; label: string; icon: React.ReactNode }[] = [
-    { id: "home", label: "Home", icon: <Home className="w-5 h-5" /> },
-    { id: "planner", label: "Planner", icon: <LayoutList className="w-5 h-5" /> },
-    { id: "assistant", label: "Assistant", icon: <Sparkles className="w-5 h-5" /> },
-    { id: "insights", label: "Insights", icon: <TrendingUp className="w-5 h-5" /> },
-    { id: "profile", label: "Profile", icon: <User className="w-5 h-5" /> },
+  const handleGoogleSignIn = useCallback(async () => {
+    const user = await signInWithGoogle();
+    const synced = await syncUserProfileToFirestore(user, snapshotRef.current.settings.theme);
+    setSnapshot((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        hasCompletedOnboarding: true,
+        authMode: "google",
+        userName: synced.displayName || user.displayName || prev.settings.userName,
+      },
+    }));
+    showToast(`Signed in as ${user.displayName || user.email || "Google User"}`);
+  }, [showToast]);
+
+  const handleContinueGuest = useCallback((name: string) => {
+    setSnapshot((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        hasCompletedOnboarding: true,
+        authMode: "guest",
+        userName: name.trim() || "Explorer",
+      },
+    }));
+  }, []);
+
+  const handleSignOutOrSwitch = useCallback(async () => {
+    if (authUser) {
+      await signOutAccount();
+    }
+    setSnapshot((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        hasCompletedOnboarding: false,
+        authMode: "guest",
+      },
+    }));
+    setSubScreen("none");
+    setActiveTab("home");
+  }, [authUser]);
+
+  const pendingMessagesCount = snapshot.whatsappInbox.filter((w) => w.status === "pending").length;
+  const queuedAutopilotCount = snapshot.backgroundJobs.filter(
+    (j) => j.status === "queued" || (j.status === "completed" && !j.reviewed)
+  ).length;
+
+  const sidebarItems: {
+    id: PrimaryTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }[] = [
+    { id: "home", label: "Home", icon: <Home className="w-4 h-4" /> },
+    { id: "planner", label: "Planner", icon: <LayoutList className="w-4 h-4" /> },
+    { id: "assistant", label: "Assistant", icon: <Sparkles className="w-4 h-4" /> },
+    {
+      id: "messages",
+      label: "Messages",
+      icon: <Mail className="w-4 h-4" />,
+      badge: pendingMessagesCount > 0 ? pendingMessagesCount : undefined,
+    },
+    {
+      id: "autopilot",
+      label: "Autopilot",
+      icon: <Moon className="w-4 h-4" />,
+      badge: queuedAutopilotCount > 0 ? queuedAutopilotCount : undefined,
+    },
+    { id: "insights", label: "Insights", icon: <TrendingUp className="w-4 h-4" /> },
+    { id: "profile", label: "Settings & Hub", icon: <User className="w-4 h-4" /> },
   ];
 
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#050B18] text-slate-900 dark:text-white flex flex-col">
-      {/* Top Bar Contract: [Brand wordmark] — [5 concise nav links] — [1 primary action] */}
-      <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 bg-white/85 dark:bg-[#050B18]/85 backdrop-blur-md border-b border-slate-200 dark:border-[#1B2B4B] flex items-center justify-between gap-8">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab("home");
-            setSubScreen("none");
-          }}
-          className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <img
-            src="/src/assets/images/mylife_app_icon_1796991965933.jpg"
-            alt="MyLife AI emblem"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-lg object-cover border border-[#00D9FF]/40"
+  const mobileNavItems: { id: PrimaryTab; label: string; icon: React.ReactNode }[] = [
+    { id: "home", label: "Home", icon: <Home className="w-5 h-5" /> },
+    { id: "planner", label: "Planner", icon: <LayoutList className="w-5 h-5" /> },
+    { id: "assistant", label: "AI", icon: <Sparkles className="w-5 h-5" /> },
+    { id: "messages", label: "Messages", icon: <Mail className="w-5 h-5" /> },
+    { id: "profile", label: "More", icon: <User className="w-5 h-5" /> },
+  ];
+
+  if (!hydrated || !authReady) {
+    return (
+      <div className="min-h-screen app-glass-canvas flex items-center justify-center p-6">
+        <div className="glass-card px-6 py-5 flex items-center gap-3">
+          <BrandLogo
+            size={34}
+            design={snapshot.settings.iconDesign}
+            palette={snapshot.settings.accentPalette}
           />
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-            MyLife AI
+          <span className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            Loading MyLife AI...
           </span>
-        </button>
+        </div>
+      </div>
+    );
+  }
 
-        <nav className="hidden md:flex items-center gap-6">
-          {navItems.map((item) => {
-            const active = subScreen === "none" && activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setSubScreen("none");
-                }}
-                className={`text-sm font-medium whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
-                  active
-                    ? "text-[#1677FF] dark:text-[#00D9FF] border-[#1677FF] dark:border-[#00D9FF]"
-                    : "text-slate-600 dark:text-[#9BAAC4] border-transparent hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
+  if (!snapshot.settings.hasCompletedOnboarding) {
+    return (
+      <WelcomeScreen
+        initialName={snapshot.settings.userName}
+        theme={snapshot.settings.theme}
+        iconDesign={snapshot.settings.iconDesign}
+        accentPalette={snapshot.settings.accentPalette}
+        onToggleTheme={(theme) => updateSettings({ theme })}
+        onGoogleSignIn={handleGoogleSignIn}
+        onContinueGuest={handleContinueGuest}
+      />
+    );
+  }
 
-        <div className="shrink-0">
+  const currentScreenTitle =
+    subScreen !== "none"
+      ? SCREEN_TITLES[subScreen] || "MyLife Studio"
+      : SCREEN_TITLES[activeTab] || "MyLife Studio";
+
+  return (
+    <div className="min-h-screen app-glass-canvas text-slate-900 dark:text-white md:p-4 lg:p-6 flex justify-center">
+      {/* Studio Rounded Container Shell matching screenshot */}
+      <div className="w-full max-w-[1380px] studio-shell md:rounded-[28px] overflow-hidden flex min-h-screen md:min-h-[calc(100vh-3rem)]">
+        {/* Desktop Left Sidebar Rail */}
+        <aside className="hidden md:flex w-[232px] shrink-0 studio-sidebar flex-col justify-between p-5">
+          <div className="space-y-7">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("home");
+                setSubScreen("none");
+              }}
+              className="flex items-center gap-3 text-left cursor-pointer"
+            >
+              <BrandLogo
+                size={38}
+                design={snapshot.settings.iconDesign}
+                palette={snapshot.settings.accentPalette}
+              />
+              <div>
+                <p className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                  MyLife AI
+                </p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#9BAAC4]">
+                  {snapshot.settings.planTier === "pro" ? "Pro Studio" : "Standard"}
+                </p>
+              </div>
+            </button>
+
+            <nav aria-label="Studio navigation" className="space-y-1.5">
+              {sidebarItems.map((item) => {
+                const active = subScreen === "none" && activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setSubScreen("none");
+                    }}
+                    className={`w-full min-h-[40px] px-3.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                      active
+                        ? "bg-white text-slate-900 shadow-sm font-semibold"
+                        : "text-slate-600 dark:text-[#9BAAC4] hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5 truncate">
+                      {item.icon}
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && (
+                      <span
+                        style={{ backgroundColor: "var(--accent-secondary)" }}
+                        className="min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold text-white inline-flex items-center justify-center"
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Bottom User Card */}
           <button
             type="button"
             onClick={() => {
-              setActiveTab("assistant");
+              setActiveTab("profile");
               setSubScreen("none");
-              if (orbState === "listening") {
-                stopVoiceCapture();
-              } else {
-                startVoiceCapture();
-              }
             }}
-            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              orbState === "listening"
-                ? "bg-red-600 text-white"
-                : "bg-[#1677FF] hover:bg-[#1262D6] text-white"
-            }`}
+            className="pt-4 border-t border-slate-200/70 dark:border-white/10 flex flex-col items-center gap-2 text-center cursor-pointer group"
           >
-            <Mic className="w-3.5 h-3.5" />
-            {orbState === "listening" ? "Listening" : "Speak"}
+            {authUser?.photoURL ? (
+              <img
+                src={authUser.photoURL}
+                alt="Profile avatar"
+                referrerPolicy="no-referrer"
+                className="w-11 h-11 rounded-full object-cover border border-white/30"
+              />
+            ) : (
+              <div
+                style={{
+                  background: "linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))",
+                }}
+                className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-slate-950 shadow-sm"
+              >
+                {(snapshot.settings.userName || "E").slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <span className="text-xs font-medium text-slate-700 dark:text-slate-200 group-hover:underline truncate max-w-full">
+              {snapshot.settings.userName || "Explorer"}
+            </span>
           </button>
-        </div>
-      </header>
+        </aside>
 
-      {/* Non-intrusive Toast Notification */}
-      {bannerToast && (
-        <div className="fixed top-20 right-4 z-50 max-w-sm rounded-xl bg-white dark:bg-[#0B1530] border border-[#1677FF]/50 shadow-lg px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-900 dark:text-white">
-            <Bell className="w-4 h-4 text-[#00D9FF] shrink-0" />
-            <span>{bannerToast}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setBannerToast(null)}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+        {/* Main Right Workspace Column */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Top Header Bar: Title + Live Search + Speak/Export/Theme Switch */}
+          <header className="sticky top-0 z-30 h-16 px-4 sm:px-7 glass-bar border-b flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="md:hidden">
+                <BrandLogo
+                  size={30}
+                  design={snapshot.settings.iconDesign}
+                  palette={snapshot.settings.accentPalette}
+                />
+              </span>
+              <h1 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white truncate">
+                {currentScreenTitle}
+              </h1>
+            </div>
 
-      {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10">
-        {subScreen === "personality" ? (
-          <PersonalityStudioView
-            personality={snapshot.personality}
-            onSavePersonality={(next) =>
-              setSnapshot((prev) => ({ ...prev, personality: next }))
-            }
-            onTestVoice={(cfg) =>
-              speakResponse(
-                `Greetings. I am ${cfg.assistantName}, configured in ${cfg.preset} mode and ready to assist.`,
-                cfg
-              )
-            }
-            onBack={() => setSubScreen("none")}
-          />
-        ) : subScreen === "memory" ? (
-          <MemoryView
-            memories={snapshot.memories}
-            memoryMode={snapshot.settings.memoryMode}
-            onChangeMemoryMode={(mode) => updateSettings({ memoryMode: mode })}
-            onAddMemory={(m) => {
-              const now = new Date().toISOString();
-              setSnapshot((prev) => ({
-                ...prev,
-                memories: [{ ...m, id: uid("mem"), createdAt: now, updatedAt: now }, ...prev.memories],
-              }));
-            }}
-            onUpdateMemory={(updated) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                memories: prev.memories.map((m) => (m.id === updated.id ? updated : m)),
-              }))
-            }
-            onDeleteMemory={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                memories: prev.memories.filter((m) => m.id !== id),
-              }))
-            }
-            onBack={() => setSubScreen("none")}
-          />
-        ) : subScreen === "knowledge" ? (
-          <KnowledgeHubView
-            docs={snapshot.knowledgeDocs}
-            chunks={snapshot.knowledgeChunks}
-            aiConfigured={aiConfigured}
-            onAddDocument={(docInput) => {
-              const id = uid("doc");
-              const newChunks = chunkDocumentContent({
-                id,
-                title: docInput.title,
-                category: docInput.category,
-                rawContent: docInput.rawContent,
-              });
-              const doc = {
-                id,
-                title: docInput.title,
-                category: docInput.category,
-                fileType: docInput.fileType,
-                rawContent: docInput.rawContent,
-                sizeBytes: docInput.sizeBytes,
-                chunkCount: newChunks.length,
-                createdAt: new Date().toISOString(),
-              };
-              setSnapshot((prev) => ({
-                ...prev,
-                knowledgeDocs: [doc, ...prev.knowledgeDocs],
-                knowledgeChunks: [...newChunks, ...prev.knowledgeChunks],
-              }));
-              showToast(`Indexed "${docInput.title}" (${newChunks.length} chunks).`);
-            }}
-            onExtractPdf={(base64Data, mimeType, fileName) =>
-              extractDocumentTextViaAI({ base64Data, mimeType, fileName })
-            }
-            onDeleteDocument={(docId) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                knowledgeDocs: prev.knowledgeDocs.filter((d) => d.id !== docId),
-                knowledgeChunks: prev.knowledgeChunks.filter((c) => c.docId !== docId),
-              }))
-            }
-            onAskAboutDoc={(prompt) => {
-              setSubScreen("none");
-              setActiveTab("assistant");
-              handleSendMessage(prompt);
-            }}
-            onBack={() => setSubScreen("none")}
-          />
-        ) : subScreen === "fitness" ? (
-          <FitnessView
-            logs={snapshot.fitnessLogs}
-            goal={snapshot.fitnessGoal}
-            onAddLog={(log) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                fitnessLogs: [
-                  { ...log, id: uid("fit"), createdAt: new Date().toISOString() },
-                  ...prev.fitnessLogs,
-                ],
-              }))
-            }
-            onDeleteLog={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                fitnessLogs: prev.fitnessLogs.filter((l) => l.id !== id),
-              }))
-            }
-            onUpdateGoal={(goal: FitnessGoal) =>
-              setSnapshot((prev) => ({ ...prev, fitnessGoal: goal }))
-            }
-            onBack={() => setSubScreen("none")}
-          />
-        ) : subScreen === "expenses" ? (
-          <ExpensesView
-            transactions={snapshot.transactions}
-            budgets={snapshot.budgets}
-            onAddTransaction={(tx) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                transactions: [
-                  { ...tx, id: uid("tx"), createdAt: new Date().toISOString() },
-                  ...prev.transactions,
-                ],
-              }))
-            }
-            onDeleteTransaction={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                transactions: prev.transactions.filter((t) => t.id !== id),
-              }))
-            }
-            onUpdateBudget={(category, monthlyLimit) =>
-              setSnapshot((prev) => {
-                const exists = prev.budgets.some((b) => b.category === category);
-                const next = exists
-                  ? prev.budgets.map((b) =>
-                      b.category === category ? { category, monthlyLimit } : b
-                    )
-                  : [...prev.budgets, { category, monthlyLimit }];
-                return { ...prev, budgets: next };
-              })
-            }
-            onBack={() => setSubScreen("none")}
-          />
-        ) : subScreen === "study" ? (
-          <StudyView
-            subjects={snapshot.studySubjects}
-            sessions={snapshot.studySessions}
-            onAddSubject={(name, targetHours) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                studySubjects: [
-                  ...prev.studySubjects,
-                  { id: uid("sub"), name, targetHours, accentColor: "#1677FF" },
-                ],
-              }))
-            }
-            onAddSession={(ses) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                studySessions: [
-                  { ...ses, id: uid("study"), createdAt: new Date().toISOString() },
-                  ...prev.studySessions,
-                ],
-              }))
-            }
-            onDeleteSession={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                studySessions: prev.studySessions.filter((s) => s.id !== id),
-              }))
-            }
-            onBack={() => setSubScreen("none")}
-          />
-        ) : subScreen === "settings" ? (
-          <SettingsView
-            settings={snapshot.settings}
-            aiConfigured={aiConfigured}
-            micActive={micActive}
-            micLevel={audioLevel}
-            micError={micError}
-            onUpdateSettings={updateSettings}
-            onRequestNotifications={handleRequestNotifications}
-            onOpenSubScreen={(scr) => setSubScreen(scr)}
-            onBack={() => setSubScreen("none")}
-          />
-        ) : subScreen === "privacy" ? (
-          <PrivacyView
-            onExportData={handleExportData}
-            onWipeAllData={handleWipeAllData}
-            onBack={() => setSubScreen("none")}
-          />
-        ) : activeTab === "home" ? (
-          <HomeDashboard
-            orbState={orbState}
-            audioLevel={audioLevel}
-            aiConfigured={aiConfigured}
-            personality={snapshot.personality}
-            settings={snapshot.settings}
-            tasks={snapshot.tasks}
-            reminders={snapshot.reminders}
-            fitnessLogs={snapshot.fitnessLogs}
-            fitnessGoal={snapshot.fitnessGoal}
-            transactions={snapshot.transactions}
-            studySessions={snapshot.studySessions}
-            lifeScore={lifeScore}
-            dailyInsights={snapshot.dailyInsights}
-            insightsLoading={insightsLoading}
-            onRefreshInsights={handleRefreshInsights}
-            onOrbTap={() => {
-              setActiveTab("assistant");
-              startVoiceCapture();
-            }}
-            onNavigateTab={(tab) => setActiveTab(tab)}
-            onOpenSubScreen={(scr) => setSubScreen(scr)}
-            onToggleTask={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                tasks: prev.tasks.map((t) =>
-                  t.id === id
+            {/* Working Search Bar */}
+            <div className="relative flex-1 max-w-xs hidden sm:block">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tasks, memories, WhatsApp..."
+                className="w-full min-h-[36px] pl-9 pr-3 rounded-xl glass-subcard text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+              />
+              {searchFocused && searchQuery.trim() && (
+                <div className="absolute left-0 right-0 top-11 z-40 glass-card p-2 space-y-1 shadow-xl">
+                  {searchResults.length === 0 ? (
+                    <p className="px-3 py-2 text-xs text-slate-400">
+                      No matching items found.
+                    </p>
+                  ) : (
+                    searchResults.map((res, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onMouseDown={() => {
+                          if (res.targetSub) {
+                            setSubScreen(res.targetSub);
+                          } else if (res.targetTab) {
+                            setActiveTab(res.targetTab);
+                            setSubScreen("none");
+                          }
+                          setSearchQuery("");
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                      >
+                        <span className="truncate text-slate-900 dark:text-white">
+                          {res.label}
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                          {res.kind}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Right Controls: Autopilot Quick Shortcut (mobile), Speak, Export, Theme Pill */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("autopilot");
+                  setSubScreen("none");
+                }}
+                aria-label="Overnight Autopilot"
+                className="md:hidden min-h-[36px] min-w-[36px] rounded-xl glass-subcard flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+              >
+                <Zap className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("assistant");
+                  setSubScreen("none");
+                  if (orbState === "listening") {
+                    stopVoiceCapture();
+                  } else {
+                    startVoiceCapture();
+                  }
+                }}
+                style={
+                  orbState === "listening"
+                    ? undefined
+                    : { backgroundColor: "var(--accent-primary)", color: "#0F172A" }
+                }
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  orbState === "listening" ? "bg-rose-600 text-white" : ""
+                }`}
+              >
+                <Mic className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {orbState === "listening" ? "Listening" : "Speak"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportData}
+                aria-label="Export backup JSON"
+                title="Export JSON backup"
+                className="min-h-[36px] min-w-[36px] rounded-xl glass-subcard hidden sm:flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+
+              {/* Signature Light/Dark Pill Toggle matching screenshot */}
+              <button
+                type="button"
+                aria-label="Toggle dark or light theme"
+                onClick={() =>
+                  updateSettings({
+                    theme: snapshot.settings.theme === "dark" ? "light" : "dark",
+                  })
+                }
+                className="w-12 h-7 rounded-full p-1 bg-slate-200 dark:bg-white/90 flex items-center transition-all cursor-pointer"
+              >
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center transition-transform ${
+                    snapshot.settings.theme === "dark"
+                      ? "translate-x-5 bg-[#16202C] text-white"
+                      : "translate-x-0 bg-white text-slate-900 shadow-sm"
+                  }`}
+                >
+                  {snapshot.settings.theme === "dark" ? (
+                    <Moon className="w-3 h-3" />
+                  ) : (
+                    <Sun className="w-3 h-3" />
+                  )}
+                </span>
+              </button>
+            </div>
+          </header>
+
+          {/* Non-intrusive Toast Notification */}
+          {bannerToast && (
+            <div className="fixed top-20 right-5 z-50 max-w-sm glass-card px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-900 dark:text-white">
+                <Bell className="w-4 h-4 text-[#4DE6C8] shrink-0" />
+                <span>{bannerToast}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBannerToast(null)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Main Active Module Content */}
+          <main className="flex-1 p-4 sm:p-6 lg:p-7 pb-24 md:pb-8">
+            {subScreen === "personality" ? (
+              <PersonalityStudioView
+                personality={snapshot.personality}
+                onSavePersonality={(next) =>
+                  setSnapshot((prev) => ({ ...prev, personality: next }))
+                }
+                onTestVoice={(cfg) =>
+                  speakResponse(
+                    `Greetings. I am ${cfg.assistantName}, configured in ${cfg.preset} mode and ready to assist.`,
+                    cfg,
+                    true
+                  )
+                }
+                onBack={() => setSubScreen("none")}
+              />
+            ) : subScreen === "memory" ? (
+              <MemoryView
+                memories={snapshot.memories}
+                memoryMode={snapshot.settings.memoryMode}
+                onChangeMemoryMode={(mode) => updateSettings({ memoryMode: mode })}
+                onAddMemory={(m) => {
+                  const now = new Date().toISOString();
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    memories: [
+                      { ...m, id: uid("mem"), createdAt: now, updatedAt: now },
+                      ...prev.memories,
+                    ],
+                  }));
+                }}
+                onUpdateMemory={(updated) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    memories: prev.memories.map((m) => (m.id === updated.id ? updated : m)),
+                  }))
+                }
+                onDeleteMemory={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    memories: prev.memories.filter((m) => m.id !== id),
+                  }))
+                }
+                onBack={() => setSubScreen("none")}
+              />
+            ) : subScreen === "knowledge" ? (
+              <KnowledgeHubView
+                docs={snapshot.knowledgeDocs}
+                chunks={snapshot.knowledgeChunks}
+                aiConfigured={aiConfigured}
+                onAddDocument={(docInput) => {
+                  const id = uid("doc");
+                  const newChunks = chunkDocumentContent({
+                    id,
+                    title: docInput.title,
+                    category: docInput.category,
+                    rawContent: docInput.rawContent,
+                  });
+                  const doc = {
+                    id,
+                    title: docInput.title,
+                    category: docInput.category,
+                    fileType: docInput.fileType,
+                    rawContent: docInput.rawContent,
+                    sizeBytes: docInput.sizeBytes,
+                    chunkCount: newChunks.length,
+                    createdAt: new Date().toISOString(),
+                  };
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    knowledgeDocs: [doc, ...prev.knowledgeDocs],
+                    knowledgeChunks: [...newChunks, ...prev.knowledgeChunks],
+                  }));
+                  showToast(`Indexed "${docInput.title}" (${newChunks.length} chunks).`);
+                }}
+                onExtractPdf={(base64Data, mimeType, fileName) =>
+                  extractDocumentTextViaAI({ base64Data, mimeType, fileName })
+                }
+                onDeleteDocument={(docId) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    knowledgeDocs: prev.knowledgeDocs.filter((d) => d.id !== docId),
+                    knowledgeChunks: prev.knowledgeChunks.filter((c) => c.docId !== docId),
+                  }))
+                }
+                onAskAboutDoc={(prompt) => {
+                  setSubScreen("none");
+                  setActiveTab("assistant");
+                  handleSendMessage(prompt);
+                }}
+                onBack={() => setSubScreen("none")}
+              />
+            ) : subScreen === "fitness" ? (
+              <FitnessView
+                logs={snapshot.fitnessLogs}
+                goal={snapshot.fitnessGoal}
+                onAddLog={(log) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    fitnessLogs: [
+                      { ...log, id: uid("fit"), createdAt: new Date().toISOString() },
+                      ...prev.fitnessLogs,
+                    ],
+                  }))
+                }
+                onDeleteLog={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    fitnessLogs: prev.fitnessLogs.filter((l) => l.id !== id),
+                  }))
+                }
+                onUpdateGoal={(goal: FitnessGoal) =>
+                  setSnapshot((prev) => ({ ...prev, fitnessGoal: goal }))
+                }
+                onBack={() => setSubScreen("none")}
+              />
+            ) : subScreen === "expenses" ? (
+              <ExpensesView
+                transactions={snapshot.transactions}
+                budgets={snapshot.budgets}
+                onAddTransaction={(tx) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    transactions: [
+                      { ...tx, id: uid("tx"), createdAt: new Date().toISOString() },
+                      ...prev.transactions,
+                    ],
+                  }))
+                }
+                onDeleteTransaction={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    transactions: prev.transactions.filter((t) => t.id !== id),
+                  }))
+                }
+                onUpdateBudget={(category, monthlyLimit) =>
+                  setSnapshot((prev) => {
+                    const exists = prev.budgets.some((b) => b.category === category);
+                    const next = exists
+                      ? prev.budgets.map((b) =>
+                          b.category === category ? { category, monthlyLimit } : b
+                        )
+                      : [...prev.budgets, { category, monthlyLimit }];
+                    return { ...prev, budgets: next };
+                  })
+                }
+                onBack={() => setSubScreen("none")}
+              />
+            ) : subScreen === "study" ? (
+              <StudyView
+                subjects={snapshot.studySubjects}
+                sessions={snapshot.studySessions}
+                onAddSubject={(name, targetHours) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    studySubjects: [
+                      ...prev.studySubjects,
+                      { id: uid("sub"), name, targetHours, accentColor: "#1677FF" },
+                    ],
+                  }))
+                }
+                onAddSession={(ses) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    studySessions: [
+                      { ...ses, id: uid("study"), createdAt: new Date().toISOString() },
+                      ...prev.studySessions,
+                    ],
+                  }))
+                }
+                onDeleteSession={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    studySessions: prev.studySessions.filter((s) => s.id !== id),
+                  }))
+                }
+                onBack={() => setSubScreen("none")}
+              />
+            ) : subScreen === "settings" ? (
+              <SettingsView
+                settings={snapshot.settings}
+                usageMetrics={snapshot.usageMetrics}
+                aiConfigured={aiConfigured}
+                micActive={micActive}
+                micLevel={audioLevel}
+                micError={micError}
+                onUpdateSettings={updateSettings}
+                onRequestNotifications={handleRequestNotifications}
+                onOpenSubScreen={(scr) => setSubScreen(scr)}
+                onBack={() => setSubScreen("none")}
+              />
+            ) : subScreen === "privacy" ? (
+              <PrivacyView
+                onExportData={handleExportData}
+                onWipeAllData={handleWipeAllData}
+                onBack={() => setSubScreen("none")}
+              />
+            ) : activeTab === "home" ? (
+              <HomeDashboard
+                orbState={orbState}
+                audioLevel={audioLevel}
+                aiConfigured={aiConfigured}
+                personality={snapshot.personality}
+                settings={snapshot.settings}
+                tasks={snapshot.tasks}
+                reminders={snapshot.reminders}
+                fitnessLogs={snapshot.fitnessLogs}
+                fitnessGoal={snapshot.fitnessGoal}
+                transactions={snapshot.transactions}
+                studySessions={snapshot.studySessions}
+                backgroundJobs={snapshot.backgroundJobs}
+                whatsappInbox={snapshot.whatsappInbox}
+                usageMetrics={snapshot.usageMetrics}
+                lifeScore={lifeScore}
+                dailyInsights={snapshot.dailyInsights}
+                insightsLoading={insightsLoading}
+                onRefreshInsights={handleRefreshInsights}
+                onOrbTap={() => {
+                  setActiveTab("assistant");
+                  startVoiceCapture();
+                }}
+                onNavigateTab={(tab) => setActiveTab(tab)}
+                onOpenSubScreen={(scr) => setSubScreen(scr)}
+                onToggleTask={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    tasks: prev.tasks.map((t) =>
+                      t.id === id
+                        ? {
+                            ...t,
+                            completed: !t.completed,
+                            completedAt: !t.completed ? new Date().toISOString() : undefined,
+                          }
+                        : t
+                    ),
+                  }))
+                }
+              />
+            ) : activeTab === "planner" ? (
+              <PlannerModule
+                tasks={snapshot.tasks}
+                reminders={snapshot.reminders}
+                notificationsEnabled={snapshot.settings.notificationsEnabled}
+                onRequestNotificationPermission={handleRequestNotifications}
+                onAddTask={(t) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    tasks: [
+                      { ...t, id: uid("task"), completed: false, createdAt: new Date().toISOString() },
+                      ...prev.tasks,
+                    ],
+                  }))
+                }
+                onUpdateTask={(updated) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)),
+                  }))
+                }
+                onToggleTask={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    tasks: prev.tasks.map((t) =>
+                      t.id === id
+                        ? {
+                            ...t,
+                            completed: !t.completed,
+                            completedAt: !t.completed ? new Date().toISOString() : undefined,
+                          }
+                        : t
+                    ),
+                  }))
+                }
+                onDeleteTask={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    tasks: prev.tasks.filter((t) => t.id !== id),
+                  }))
+                }
+                onAddReminder={(r) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    reminders: [
+                      { ...r, id: uid("rem"), notified: false, createdAt: new Date().toISOString() },
+                      ...prev.reminders,
+                    ],
+                  }))
+                }
+                onToggleReminder={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    reminders: prev.reminders.map((r) =>
+                      r.id === id ? { ...r, active: !r.active } : r
+                    ),
+                  }))
+                }
+                onDeleteReminder={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    reminders: prev.reminders.filter((r) => r.id !== id),
+                  }))
+                }
+              />
+            ) : activeTab === "assistant" ? (
+              <AssistantView
+                orbState={orbState}
+                audioLevel={audioLevel}
+                interimTranscript={interimTranscript}
+                aiConfigured={aiConfigured}
+                aiStatusMessage={aiStatusMessage}
+                personality={snapshot.personality}
+                settings={snapshot.settings}
+                messages={snapshot.messages}
+                pendingMemories={pendingMemories}
+                onSendMessage={handleSendMessage}
+                onStartVoiceCapture={startVoiceCapture}
+                onStopVoiceCapture={stopVoiceCapture}
+                onStopSpeaking={() => {
+                  voiceRef.current?.stopSpeaking();
+                  setOrbState("idle");
+                }}
+                onClearHistory={() => setSnapshot((prev) => ({ ...prev, messages: [] }))}
+                onApproveMemory={(prop) => {
+                  const now = new Date().toISOString();
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    memories: [
+                      {
+                        id: uid("mem"),
+                        category: prop.category,
+                        title: prop.title,
+                        content: prop.content,
+                        source: "approved",
+                        createdAt: now,
+                        updatedAt: now,
+                      },
+                      ...prev.memories,
+                    ],
+                  }));
+                  setPendingMemories((prev) => prev.filter((p) => p.id !== prop.id));
+                  showToast(`Saved memory "${prop.title}".`);
+                }}
+                onDismissMemory={(id) =>
+                  setPendingMemories((prev) => prev.filter((p) => p.id !== id))
+                }
+                onOpenSubScreen={(scr) => setSubScreen(scr)}
+              />
+            ) : activeTab === "messages" ? (
+              <MessagesHub
+                settings={snapshot.settings}
+                personality={snapshot.personality}
+                aiConfigured={aiConfigured}
+                whatsappInbox={snapshot.whatsappInbox}
+                onAddWhatsAppMessage={(item) => {
+                  const entry: WhatsAppMessageItem = {
+                    ...item,
+                    id: uid("wa"),
+                    receivedAt: new Date().toISOString(),
+                    status: "pending",
+                  };
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    whatsappInbox: [entry, ...prev.whatsappInbox],
+                  }));
+                }}
+                onUpdateWhatsAppMessage={(updated) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    whatsappInbox: prev.whatsappInbox.map((w) =>
+                      w.id === updated.id ? updated : w
+                    ),
+                  }))
+                }
+                onDeleteWhatsAppMessage={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    whatsappInbox: prev.whatsappInbox.filter((w) => w.id !== id),
+                  }))
+                }
+                onRecordTriageUsage={(mins = 4) =>
+                  recordUsage({ aiCalls: 1, messagesTriaged: 1, minutesSaved: mins })
+                }
+                onNotify={showToast}
+              />
+            ) : activeTab === "autopilot" ? (
+              <AutopilotView
+                settings={snapshot.settings}
+                usageMetrics={snapshot.usageMetrics}
+                backgroundJobs={snapshot.backgroundJobs}
+                pendingPlannerTasks={snapshot.tasks.filter((t) => !t.completed)}
+                runningQueue={runningQueue}
+                aiConfigured={aiConfigured}
+                onUpdateSettings={updateSettings}
+                onAddBackgroundJob={(jobInput) => {
+                  const newJob: BackgroundJob = {
+                    id: uid("bg"),
+                    ...jobInput,
+                    status: "queued",
+                    createdAt: new Date().toISOString(),
+                  };
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    backgroundJobs: [newJob, ...prev.backgroundJobs],
+                  }));
+                  if (jobInput.runMode === "immediate") {
+                    void handleRunBackgroundJobs(newJob.id);
+                  }
+                }}
+                onDeleteBackgroundJob={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    backgroundJobs: prev.backgroundJobs.filter((b) => b.id !== id),
+                  }))
+                }
+                onMarkReviewed={(id) =>
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    backgroundJobs: prev.backgroundJobs.map((b) =>
+                      b.id === id ? { ...b, reviewed: true } : b
+                    ),
+                  }))
+                }
+                onRunQueueNow={handleRunBackgroundJobs}
+                onSaveResultToMemory={(title, content) => {
+                  const now = new Date().toISOString();
+                  setSnapshot((prev) => ({
+                    ...prev,
+                    memories: [
+                      {
+                        id: uid("mem"),
+                        category: "activity",
+                        title,
+                        content,
+                        source: "approved",
+                        createdAt: now,
+                        updatedAt: now,
+                      },
+                      ...prev.memories,
+                    ],
+                  }));
+                  showToast(`Saved briefing "${title}" to AI Memory.`);
+                }}
+                onNotify={showToast}
+              />
+            ) : activeTab === "insights" ? (
+              <InsightsView
+                lifeScore={lifeScore}
+                categories={snapshot.settings.lifeScoreCategories}
+                dailyInsights={snapshot.dailyInsights}
+                insightsLoading={insightsLoading}
+                aiConfigured={aiConfigured}
+                onToggleCategory={(key: keyof LifeScoreCategories) =>
+                  updateSettings({
+                    lifeScoreCategories: {
+                      ...snapshot.settings.lifeScoreCategories,
+                      [key]: !snapshot.settings.lifeScoreCategories[key],
+                    },
+                  })
+                }
+                onRefreshInsights={handleRefreshInsights}
+                onOpenSubScreen={(scr) => setSubScreen(scr)}
+              />
+            ) : (
+              <ProfileView
+                settings={snapshot.settings}
+                personality={snapshot.personality}
+                googleUser={
+                  authUser
                     ? {
-                        ...t,
-                        completed: !t.completed,
-                        completedAt: !t.completed ? new Date().toISOString() : undefined,
+                        displayName: authUser.displayName,
+                        email: authUser.email,
+                        photoURL: authUser.photoURL,
                       }
-                    : t
-                ),
-              }))
-            }
-          />
-        ) : activeTab === "planner" ? (
-          <PlannerModule
-            tasks={snapshot.tasks}
-            reminders={snapshot.reminders}
-            notificationsEnabled={snapshot.settings.notificationsEnabled}
-            onRequestNotificationPermission={handleRequestNotifications}
-            onAddTask={(t) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                tasks: [
-                  { ...t, id: uid("task"), completed: false, createdAt: new Date().toISOString() },
-                  ...prev.tasks,
-                ],
-              }))
-            }
-            onUpdateTask={(updated) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)),
-              }))
-            }
-            onToggleTask={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                tasks: prev.tasks.map((t) =>
-                  t.id === id
-                    ? {
-                        ...t,
-                        completed: !t.completed,
-                        completedAt: !t.completed ? new Date().toISOString() : undefined,
-                      }
-                    : t
-                ),
-              }))
-            }
-            onDeleteTask={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                tasks: prev.tasks.filter((t) => t.id !== id),
-              }))
-            }
-            onAddReminder={(r) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                reminders: [
-                  { ...r, id: uid("rem"), notified: false, createdAt: new Date().toISOString() },
-                  ...prev.reminders,
-                ],
-              }))
-            }
-            onToggleReminder={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                reminders: prev.reminders.map((r) =>
-                  r.id === id ? { ...r, active: !r.active } : r
-                ),
-              }))
-            }
-            onDeleteReminder={(id) =>
-              setSnapshot((prev) => ({
-                ...prev,
-                reminders: prev.reminders.filter((r) => r.id !== id),
-              }))
-            }
-          />
-        ) : activeTab === "assistant" ? (
-          <AssistantView
-            orbState={orbState}
-            audioLevel={audioLevel}
-            interimTranscript={interimTranscript}
-            aiConfigured={aiConfigured}
-            aiStatusMessage={aiStatusMessage}
-            personality={snapshot.personality}
-            settings={snapshot.settings}
-            messages={snapshot.messages}
-            pendingMemories={pendingMemories}
-            onSendMessage={handleSendMessage}
-            onStartVoiceCapture={startVoiceCapture}
-            onStopVoiceCapture={stopVoiceCapture}
-            onStopSpeaking={() => {
-              voiceRef.current?.stopSpeaking();
-              setOrbState("idle");
-            }}
-            onClearHistory={() => setSnapshot((prev) => ({ ...prev, messages: [] }))}
-            onApproveMemory={(prop) => {
-              const now = new Date().toISOString();
-              setSnapshot((prev) => ({
-                ...prev,
-                memories: [
-                  {
-                    id: uid("mem"),
-                    category: prop.category,
-                    title: prop.title,
-                    content: prop.content,
-                    source: "approved",
-                    createdAt: now,
-                    updatedAt: now,
-                  },
-                  ...prev.memories,
-                ],
-              }));
-              setPendingMemories((prev) => prev.filter((p) => p.id !== prop.id));
-              showToast(`Saved memory "${prop.title}".`);
-            }}
-            onDismissMemory={(id) =>
-              setPendingMemories((prev) => prev.filter((p) => p.id !== id))
-            }
-            onOpenSubScreen={(scr) => setSubScreen(scr)}
-          />
-        ) : activeTab === "insights" ? (
-          <InsightsView
-            lifeScore={lifeScore}
-            categories={snapshot.settings.lifeScoreCategories}
-            dailyInsights={snapshot.dailyInsights}
-            insightsLoading={insightsLoading}
-            aiConfigured={aiConfigured}
-            onToggleCategory={(key: keyof LifeScoreCategories) =>
-              updateSettings({
-                lifeScoreCategories: {
-                  ...snapshot.settings.lifeScoreCategories,
-                  [key]: !snapshot.settings.lifeScoreCategories[key],
-                },
-              })
-            }
-            onRefreshInsights={handleRefreshInsights}
-            onOpenSubScreen={(scr) => setSubScreen(scr)}
-          />
-        ) : (
-          <ProfileView
-            settings={snapshot.settings}
-            personality={snapshot.personality}
-            stats={{
-              tasksCount: snapshot.tasks.length,
-              memoriesCount: snapshot.memories.length,
-              docsCount: snapshot.knowledgeDocs.length,
-              sessionsCount: snapshot.studySessions.length,
-            }}
-            onOpenSubScreen={(scr) => setSubScreen(scr)}
-          />
-        )}
-      </main>
+                    : null
+                }
+                stats={{
+                  tasksCount: snapshot.tasks.length,
+                  memoriesCount: snapshot.memories.length,
+                  docsCount: snapshot.knowledgeDocs.length,
+                  sessionsCount: snapshot.studySessions.length,
+                }}
+                onGoogleSignIn={handleGoogleSignIn}
+                onSignOut={handleSignOutOrSwitch}
+                onNavigateTab={(tab) => {
+                  setActiveTab(tab);
+                  setSubScreen("none");
+                }}
+                onOpenSubScreen={(scr) => setSubScreen(scr)}
+              />
+            )}
+          </main>
+        </div>
+      </div>
 
       {/* Offline Status Banner */}
       <OfflineIndicator />
 
-      {/* Mobile 5-Tab Bottom Navigation Bar */}
+      {/* Mobile 5-Tab Bottom Navigation */}
       <nav
         aria-label="Primary mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-[#0B1530]/95 backdrop-blur-md border-t border-slate-200 dark:border-[#1B2B4B] grid grid-cols-5 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 glass-bar border-t rounded-t-3xl grid grid-cols-5 items-center px-2"
       >
-        {navItems.map((item) => {
+        {mobileNavItems.map((item) => {
           const active = subScreen === "none" && activeTab === item.id;
           return (
             <button
@@ -1293,12 +1939,18 @@ export default function App() {
               }}
               className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                 active
-                  ? "text-[#1677FF] dark:text-[#00D9FF]"
+                  ? "text-slate-900 dark:text-white font-semibold"
                   : "text-slate-500 dark:text-[#9BAAC4]"
               }`}
             >
-              {item.icon}
-              <span className="text-[10px] font-medium tracking-tight">{item.label}</span>
+              <span
+                className={`px-3 py-1 rounded-full transition-colors ${
+                  active ? "bg-white text-slate-900 shadow-sm" : ""
+                }`}
+              >
+                {item.icon}
+              </span>
+              <span className="text-[10px] tracking-tight">{item.label}</span>
             </button>
           );
         })}

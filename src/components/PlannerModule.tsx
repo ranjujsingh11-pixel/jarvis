@@ -176,7 +176,7 @@ export const PlannerModule: React.FC<PlannerModuleProps> = ({
           {/* Task Composer */}
           <form
             onSubmit={handleSaveTask}
-            className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4"
+            className="lg:col-span-4 glass-card p-6 space-y-4"
           >
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               {editingTaskId ? "Edit Task" : "New Task"}
@@ -281,7 +281,7 @@ export const PlannerModule: React.FC<PlannerModuleProps> = ({
           </form>
 
           {/* Task List / Calendar View */}
-          <div className="lg:col-span-8 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-5">
+          <div className="lg:col-span-8 glass-card p-6 space-y-5">
             {subTab === "calendar" && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -426,7 +426,7 @@ export const PlannerModule: React.FC<PlannerModuleProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleAddReminder}
-            className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4"
+            className="lg:col-span-4 glass-card p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
@@ -494,7 +494,7 @@ export const PlannerModule: React.FC<PlannerModuleProps> = ({
             </button>
           </form>
 
-          <div className="lg:col-span-8 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="lg:col-span-8 glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Scheduled Reminders ({reminders.length})
             </h2>

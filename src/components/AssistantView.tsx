@@ -117,7 +117,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left Orbital Control Column */}
-      <aside className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-6">
+      <aside className="lg:col-span-4 glass-card p-6 space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -210,7 +210,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       </aside>
 
       {/* Right Conversation Thread */}
-      <section className="lg:col-span-8 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] flex flex-col h-[72vh] min-h-[520px]">
+      <section className="lg:col-span-8 glass-card flex flex-col h-[72vh] min-h-[520px] overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 dark:border-[#1B2B4B] flex items-center justify-between gap-3">
           <div className="min-w-0">

@@ -61,7 +61,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.uiState.collectAsState()
-            MyLifeTheme(darkTheme = state.settings.darkTheme) {
+            MyLifeTheme(
+                darkTheme = state.settings.darkTheme,
+                accentPalette = state.settings.accentPalette
+            ) {
                 MyLifeNavHost(
                     viewModel = viewModel,
                     state = state,

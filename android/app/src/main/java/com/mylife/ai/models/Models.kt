@@ -56,6 +56,8 @@ data class LifeScoreCategories(
 data class AppSettings(
     val userName: String = "Explorer",
     val darkTheme: Boolean = true,
+    val accentPalette: String = "neon-duo", // neon-duo | cyan-blue | emerald-mint | lavender-indigo | amber-coral
+    val iconDesign: String = "orbit", // orbit | prism | pulse | shield | spark
     val aiProvider: String = "gemini", // gemini | offline-demo
     val aiModel: String = "gemini-4-hydrogen",
     val wakeWordEnabled: Boolean = false,
@@ -67,7 +69,10 @@ data class AppSettings(
     val voiceOutputEnabled: Boolean = true,
     val memoryMode: String = "ask", // auto | ask | manual
     val dailyStepGoal: Int = 8000,
-    val lifeScoreCategories: LifeScoreCategories = LifeScoreCategories()
+    val lifeScoreCategories: LifeScoreCategories = LifeScoreCategories(),
+    val hasCompletedOnboarding: Boolean = false,
+    val authMode: String = "guest", // google | guest
+    val accountEmail: String = ""
 )
 
 data class PendingMemoryProposal(

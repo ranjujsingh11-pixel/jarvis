@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mylife.ai.BuildConfig
 import com.mylife.ai.models.AppSettings
+import com.mylife.ai.ui.components.BrandLogo
 import com.mylife.ai.ui.components.MyLifeCard
 import com.mylife.ai.ui.components.SubScreenTopBar
 import com.mylife.ai.ui.theme.MyLifeColors
@@ -78,6 +79,51 @@ fun SettingsScreen(
                         checked = s.darkTheme,
                         onCheckedChange = { onUpdateSettings(s.copy(darkTheme = it)) }
                     )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Accent Color Palette", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(
+                        listOf(
+                            "neon-duo" to "Mint & Rose",
+                            "cyan-blue" to "Electric Cyan",
+                            "emerald-mint" to "Aurora Mint",
+                            "lavender-indigo" to "Lavender",
+                            "amber-coral" to "Solar Amber"
+                        )
+                    ) { (id, label) ->
+                        FilterChip(
+                            selected = s.accentPalette == id,
+                            onClick = { onUpdateSettings(s.copy(accentPalette = id)) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("App Icon Design", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(
+                        listOf(
+                            "orbit" to "Orbit",
+                            "prism" to "Check Arc",
+                            "pulse" to "Pulse",
+                            "shield" to "Shield",
+                            "spark" to "Star"
+                        )
+                    ) { (id, label) ->
+                        FilterChip(
+                            selected = s.iconDesign == id,
+                            onClick = { onUpdateSettings(s.copy(iconDesign = id)) },
+                            leadingIcon = {
+                                BrandLogo(size = 18.dp, design = id, palette = s.accentPalette)
+                            },
+                            label = { Text(label) }
+                        )
+                    }
                 }
             }
         }
@@ -198,7 +244,7 @@ fun SettingsScreen(
                         progress = { (state.micLevel / 100f).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(6.dp),
                         color = MyLifeColors.NeonCyan,
-                        trackColor = MyLifeColors.HairlineBorder
+                        trackColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 }
 

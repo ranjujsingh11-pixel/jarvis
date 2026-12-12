@@ -92,7 +92,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 space-y-6">
           {/* Today Progress */}
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-900 dark:text-white">
                 Today&apos;s Movement
@@ -148,7 +148,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({
           {/* Log Activity Form */}
           <form
             onSubmit={handleSubmit}
-            className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4"
+            className="glass-card p-6 space-y-4"
           >
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Log Exercise or Steps
@@ -220,7 +220,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({
           </form>
         </div>
 
-        <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+        <div className="lg:col-span-7 glass-card p-6 space-y-4">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Activity History ({logs.length})
           </h2>
@@ -358,19 +358,19 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-5">
+        <div className="glass-card p-5">
           <p className="text-xs text-slate-500 dark:text-[#9BAAC4]">Monthly Income</p>
           <p className="mt-1 font-mono-tabular text-2xl font-bold text-emerald-600 dark:text-emerald-400">
             +${totalIncome.toFixed(2)}
           </p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-5">
+        <div className="glass-card p-5">
           <p className="text-xs text-slate-500 dark:text-[#9BAAC4]">Monthly Expenses</p>
           <p className="mt-1 font-mono-tabular text-2xl font-bold text-slate-900 dark:text-white">
             -${totalExpense.toFixed(2)}
           </p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-5">
+        <div className="glass-card p-5">
           <p className="text-xs text-slate-500 dark:text-[#9BAAC4]">Net Balance</p>
           <p
             className={`mt-1 font-mono-tabular text-2xl font-bold ${
@@ -386,7 +386,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
         <div className="lg:col-span-4 space-y-6">
           <form
             onSubmit={handleSubmit}
-            className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4"
+            className="glass-card p-6 space-y-4"
           >
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Add Transaction
@@ -465,7 +465,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
           </form>
 
           {/* Budget Editor */}
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-3">
+          <div className="glass-card p-6 space-y-3">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               Monthly Category Budget
             </h2>
@@ -499,7 +499,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
 
         {/* Charts & Ledger */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Spending Breakdown & Budgets
             </h2>
@@ -538,7 +538,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
             )}
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Transactions ({monthTx.length})
             </h2>
@@ -703,7 +703,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
           {/* Subject Creator */}
           <form
             onSubmit={handleAddSubject}
-            className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-3"
+            className="glass-card p-6 space-y-3"
           >
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Add Study Subject
@@ -735,7 +735,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
           </form>
 
           {/* Live Study Timer & Manual Log */}
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                 Study Session Timer
@@ -829,7 +829,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
 
         {/* Progress & Sessions */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Subject Progress
             </h2>
@@ -866,7 +866,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
             )}
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Recorded Study Sessions ({sessions.length})
             </h2>

@@ -17,6 +17,8 @@ class SettingsDataStore(private val context: Context) {
     private object Keys {
         val USER_NAME = stringPreferencesKey("user_name")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
+        val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val ICON_DESIGN = stringPreferencesKey("icon_design")
         val AI_PROVIDER = stringPreferencesKey("ai_provider")
         val AI_MODEL = stringPreferencesKey("ai_model")
         val WAKE_WORD_ENABLED = booleanPreferencesKey("wake_word_enabled")
@@ -28,6 +30,9 @@ class SettingsDataStore(private val context: Context) {
         val VOICE_OUTPUT = booleanPreferencesKey("voice_output")
         val MEMORY_MODE = stringPreferencesKey("memory_mode")
         val DAILY_STEP_GOAL = intPreferencesKey("daily_step_goal")
+        val HAS_ONBOARDED = booleanPreferencesKey("has_onboarded")
+        val AUTH_MODE = stringPreferencesKey("auth_mode")
+        val ACCOUNT_EMAIL = stringPreferencesKey("account_email")
 
         val SCORE_PROD = booleanPreferencesKey("score_prod")
         val SCORE_LEARN = booleanPreferencesKey("score_learn")
@@ -50,6 +55,8 @@ class SettingsDataStore(private val context: Context) {
         AppSettings(
             userName = prefs[Keys.USER_NAME] ?: "Explorer",
             darkTheme = prefs[Keys.DARK_THEME] ?: true,
+            accentPalette = prefs[Keys.ACCENT_PALETTE] ?: "neon-duo",
+            iconDesign = prefs[Keys.ICON_DESIGN] ?: "orbit",
             aiProvider = prefs[Keys.AI_PROVIDER] ?: "gemini",
             aiModel = prefs[Keys.AI_MODEL] ?: "gemini-4-hydrogen",
             wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: false,
@@ -67,7 +74,10 @@ class SettingsDataStore(private val context: Context) {
                 activity = prefs[Keys.SCORE_ACT] ?: true,
                 goals = prefs[Keys.SCORE_GOALS] ?: true,
                 finance = prefs[Keys.SCORE_FIN] ?: true
-            )
+            ),
+            hasCompletedOnboarding = prefs[Keys.HAS_ONBOARDED] ?: false,
+            authMode = prefs[Keys.AUTH_MODE] ?: "guest",
+            accountEmail = prefs[Keys.ACCOUNT_EMAIL] ?: ""
         )
     }
 
@@ -91,6 +101,8 @@ class SettingsDataStore(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.USER_NAME] = s.userName
             prefs[Keys.DARK_THEME] = s.darkTheme
+            prefs[Keys.ACCENT_PALETTE] = s.accentPalette
+            prefs[Keys.ICON_DESIGN] = s.iconDesign
             prefs[Keys.AI_PROVIDER] = s.aiProvider
             prefs[Keys.AI_MODEL] = s.aiModel
             prefs[Keys.WAKE_WORD_ENABLED] = s.wakeWordEnabled
@@ -107,6 +119,9 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.SCORE_ACT] = s.lifeScoreCategories.activity
             prefs[Keys.SCORE_GOALS] = s.lifeScoreCategories.goals
             prefs[Keys.SCORE_FIN] = s.lifeScoreCategories.finance
+            prefs[Keys.HAS_ONBOARDED] = s.hasCompletedOnboarding
+            prefs[Keys.AUTH_MODE] = s.authMode
+            prefs[Keys.ACCOUNT_EMAIL] = s.accountEmail
         }
     }
 

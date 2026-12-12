@@ -6,6 +6,11 @@
     --font-display: "Outfit", system-ui, sans-serif;
     --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --accent-primary: #4de6c8;
+    --accent-secondary: #f43f7b;
+    --accent-tertiary: #b5a8f7;
+    --glow-left: rgba(56, 224, 240, 0.34);
+    --glow-right: rgba(244, 63, 123, 0.34);
   }
 
   body {
@@ -22,6 +27,104 @@
   }
 }
 
+@layer components {
+  /* Studio ambient shell inspired by dual edge light backdrop */
+  .app-glass-canvas {
+    background-color: #eef2f7;
+    background-image:
+      radial-gradient(36% 75% at 0% 50%, var(--glow-left), transparent 72%),
+      radial-gradient(36% 75% at 100% 50%, var(--glow-right), transparent 72%);
+  }
+
+  .dark .app-glass-canvas {
+    background-color: #0e1722;
+    background-image:
+      radial-gradient(32% 76% at 0% 50%, var(--glow-left), transparent 72%),
+      radial-gradient(32% 76% at 100% 50%, var(--glow-right), transparent 72%);
+  }
+
+  /* Studio rounded shell & sidebar rail */
+  .studio-shell {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 24px 64px -20px rgba(15, 23, 42, 0.16);
+  }
+
+  .dark .studio-shell {
+    background: rgba(22, 32, 44, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 28px 70px -18px rgba(0, 0, 0, 0.72);
+  }
+
+  .studio-sidebar {
+    background: rgba(243, 246, 250, 0.86);
+    border-right: 1px solid rgba(15, 23, 42, 0.07);
+  }
+
+  .dark .studio-sidebar {
+    background: rgba(29, 41, 57, 0.92);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  /* iOS Liquid/Frosted Glass + Studio Dark Slate Card */
+  .glass-card {
+    border-radius: 1.5rem;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 10px 28px -14px rgba(15, 23, 42, 0.1);
+  }
+
+  .dark .glass-card {
+    background: rgba(29, 41, 56, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 14px 36px -16px rgba(0, 0, 0, 0.55);
+  }
+
+  /* Signature bright contrast card matching the top-left Biography highlight card */
+  .studio-contrast-card {
+    border-radius: 1.5rem;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 16px 38px -16px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Nested glass input / sub-panel */
+  .glass-subcard {
+    border-radius: 1rem;
+    background: rgba(241, 245, 249, 0.82);
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    border: 1px solid rgba(203, 213, 225, 0.65);
+  }
+
+  .dark .glass-subcard {
+    background: rgba(17, 25, 36, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  /* Frosted top bar & Material 3 bottom dock */
+  .glass-bar {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(24px) saturate(175%);
+    -webkit-backdrop-filter: blur(24px) saturate(175%);
+    border-color: rgba(15, 23, 42, 0.08);
+  }
+
+  .dark .glass-bar {
+    background: rgba(22, 32, 44, 0.85);
+    border-color: rgba(255, 255, 255, 0.07);
+  }
+}
+
 /* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -35,7 +138,7 @@
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 217, 255, 0.4);
+  background: var(--accent-primary);
 }
 
 /* Orb animations respecting prefers-reduced-motion */

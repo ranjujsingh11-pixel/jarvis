@@ -53,7 +53,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Overall Ring & Category Customization */}
-        <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-6">
+        <div className="lg:col-span-5 glass-card p-6 space-y-6">
           <div className="flex flex-col items-center">
             <LifeScoreRing breakdown={lifeScore} size={172} />
             <p className="mt-4 text-xs text-center text-slate-500 dark:text-[#9BAAC4] max-w-xs leading-relaxed">
@@ -86,7 +86,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
         {/* Dimension Bars & Grounded AI Insights */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Dimension Breakdown
             </h2>
@@ -115,7 +115,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#00D9FF]" />
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">

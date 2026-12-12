@@ -4,7 +4,8 @@ import type { OrbState } from "../types/mylife";
 interface AiOrbProps {
   state: OrbState;
   audioLevel?: number; // 0-100
-  size?: "md" | "lg";
+  size?: "sm" | "md" | "lg";
+  hideLabel?: boolean;
   onClick?: () => void;
   label?: string;
 }
@@ -60,12 +61,23 @@ export const AiOrb: React.FC<AiOrbProps> = ({
   state,
   audioLevel = 0,
   size = "lg",
+  hideLabel = false,
   onClick,
   label,
 }) => {
   const cfg = STATE_CONFIG[state];
-  const dim = size === "lg" ? "w-36 h-36 sm:w-44 sm:h-44" : "w-24 h-24";
-  const innerDim = size === "lg" ? "w-24 h-24 sm:w-28 sm:h-28" : "w-16 h-16";
+  const dim =
+    size === "lg"
+      ? "w-36 h-36 sm:w-44 sm:h-44"
+      : size === "sm"
+      ? "w-7 h-7"
+      : "w-24 h-24";
+  const innerDim =
+    size === "lg"
+      ? "w-24 h-24 sm:w-28 sm:h-28"
+      : size === "sm"
+      ? "w-5 h-5"
+      : "w-16 h-16";
   const scaleBoost =
     state === "listening" || state === "speaking"
       ? 1 + Math.min(0.16, audioLevel / 500)
@@ -136,14 +148,20 @@ export const AiOrb: React.FC<AiOrbProps> = ({
           ) : state === "processing" ? (
             <span className="w-7 h-7 rounded-full border-2 border-white/30 border-t-white animate-spin" />
           ) : (
-            <span className="w-4 h-4 rounded-full bg-[#00D9FF]/90 shadow-[0_0_16px_#00D9FF]" />
+            <span
+              className={`${
+                size === "sm" ? "w-2 h-2" : "w-4 h-4"
+              } rounded-full bg-[#00D9FF]/90 shadow-[0_0_16px_#00D9FF]`}
+            />
           )}
         </span>
       </button>
 
-      <span className="text-xs font-medium tracking-wide text-slate-600 dark:text-[#9BAAC4]">
-        {label || cfg.statusLabel}
-      </span>
+      {!hideLabel && (
+        <span className="text-xs font-medium tracking-wide text-slate-600 dark:text-[#9BAAC4]">
+          {label || cfg.statusLabel}
+        </span>
+      )}
     </div>
   );
 };

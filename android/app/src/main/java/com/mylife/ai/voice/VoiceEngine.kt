@@ -3,27 +3,40 @@ package com.mylife.ai.voice
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.ToneGenerator
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Base64
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
 class VoiceEngine(private val context: Context) {
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
+    private var mediaPlayer: MediaPlayer? = null
+
+    private var pendingSpeak: (() -> Unit)? = null
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
                 tts?.language = Locale.US
+                pendingSpeak?.let { action ->
+                    pendingSpeak = null
+                    mainHandler.post(action)
+                }
             }
         }
     }
@@ -35,43 +48,101 @@ class VoiceEngine(private val context: Context) {
         }
     }
 
+    fun playWavBase64(
+        base64Wav: String,
+        onStart: () -> Unit = {},
+        onDone: () -> Unit = {},
+        onFallback: () -> Unit = {}
+    ) {
+        stopSpeaking()
+        runCatching {
+            val bytes = Base64.decode(base64Wav, Base64.DEFAULT)
+            val tmp = File.createTempFile("mylife_tts_", ".wav", context.cacheDir)
+            tmp.writeBytes(bytes)
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.setDataSource(tmp.absolutePath)
+            player.setOnPreparedListener { mp ->
+                mainHandler.post(onStart)
+                mp.start()
+            }
+            player.setOnCompletionListener { mp ->
+                runCatching { mp.release() }
+                if (mediaPlayer === mp) mediaPlayer = null
+                runCatching { tmp.delete() }
+                mainHandler.post(onDone)
+            }
+            player.setOnErrorListener { mp, _, _ ->
+                runCatching { mp.release() }
+                if (mediaPlayer === mp) mediaPlayer = null
+                runCatching { tmp.delete() }
+                mainHandler.post(onFallback)
+                true
+            }
+            player.prepareAsync()
+        }.onFailure {
+            mainHandler.post(onFallback)
+        }
+    }
+
     fun speak(
         text: String,
         language: String = "English",
         onStart: () -> Unit = {},
         onDone: () -> Unit = {}
     ) {
-        if (!ttsReady || text.isBlank()) {
-            onDone()
+        if (text.isBlank()) {
+            mainHandler.post(onDone)
             return
         }
-        val locale = when (language) {
-            "Spanish" -> Locale("es", "ES")
-            "French" -> Locale.FRENCH
-            "German" -> Locale.GERMAN
-            "Hindi" -> Locale("hi", "IN")
-            "Japanese" -> Locale.JAPANESE
-            else -> Locale.US
+        val executeSpeak = {
+            if (!ttsReady) {
+                mainHandler.post(onDone)
+            } else {
+                val locale = when (language) {
+                    "Spanish" -> Locale("es", "ES")
+                    "French" -> Locale.FRENCH
+                    "German" -> Locale.GERMAN
+                    "Hindi" -> Locale("hi", "IN")
+                    "Japanese" -> Locale.JAPANESE
+                    else -> Locale.US
+                }
+                tts?.language = locale
+                val utteranceId = UUID.randomUUID().toString()
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {
+                        if (id == utteranceId) mainHandler.post(onStart)
+                    }
+                    override fun onDone(id: String?) {
+                        if (id == utteranceId) mainHandler.post(onDone)
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) {
+                        if (id == utteranceId) mainHandler.post(onDone)
+                    }
+                })
+                val clean = text.replace(Regex("[*_`#]"), "").take(800)
+                val status = tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                if (status != TextToSpeech.SUCCESS) {
+                    mainHandler.post(onDone)
+                }
+            }
         }
-        tts?.language = locale
-        val utteranceId = UUID.randomUUID().toString()
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {
-                if (id == utteranceId) onStart()
-            }
-            override fun onDone(id: String?) {
-                if (id == utteranceId) onDone()
-            }
-            @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) {
-                if (id == utteranceId) onDone()
-            }
-        })
-        val clean = text.replace(Regex("[*_`#]"), "").take(800)
-        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+
+        if (!ttsReady) {
+            pendingSpeak = executeSpeak
+        } else {
+            executeSpeak()
+        }
     }
 
     fun stopSpeaking() {
+        pendingSpeak = null
+        runCatching {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
+        mediaPlayer = null
         tts?.stop()
     }
 
@@ -128,7 +199,7 @@ class VoiceEngine(private val context: Context) {
 
     fun shutdown() {
         stopListening()
-        tts?.stop()
+        stopSpeaking()
         tts?.shutdown()
     }
 }

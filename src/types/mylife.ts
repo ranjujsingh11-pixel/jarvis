@@ -1,6 +1,13 @@
 export type OrbState = 'idle' | 'listening' | 'processing' | 'speaking' | 'error';
 
-export type PrimaryTab = 'home' | 'planner' | 'assistant' | 'insights' | 'profile';
+export type PrimaryTab =
+  | 'home'
+  | 'planner'
+  | 'assistant'
+  | 'messages'
+  | 'autopilot'
+  | 'insights'
+  | 'profile';
 
 export type SubScreen =
   | 'none'
@@ -175,9 +182,64 @@ export interface LifeScoreCategories {
   finance: boolean;
 }
 
+export type AccentPaletteId =
+  | 'neon-duo'
+  | 'cyan-blue'
+  | 'emerald-mint'
+  | 'lavender-indigo'
+  | 'amber-coral';
+
+export type IconDesignId = 'orbit' | 'prism' | 'pulse' | 'shield' | 'spark';
+
+export type PlanTier = 'standard' | 'pro';
+
+export type BackgroundJobStatus = 'queued' | 'running' | 'completed' | 'failed';
+
+export interface BackgroundJob {
+  id: string;
+  title: string;
+  prompt: string;
+  category: 'research' | 'draft' | 'plan' | 'summary';
+  status: BackgroundJobStatus;
+  runMode: 'overnight' | 'immediate';
+  createdAt: string;
+  completedAt?: string;
+  output?: string;
+  error?: string;
+  reviewed?: boolean;
+}
+
+export interface WhatsAppMessageItem {
+  id: string;
+  sender: string;
+  phone: string;
+  message: string;
+  receivedAt: string;
+  priority?: 'urgent' | 'normal' | 'low';
+  aiSummary?: string;
+  suggestedReply?: string;
+  status: 'pending' | 'replied' | 'archived';
+}
+
+export interface UsageMetrics {
+  aiCallsToday: number;
+  backgroundTasksDone: number;
+  messagesTriaged: number;
+  minutesSavedEstimate: number;
+  lastResetDate: string; // YYYY-MM-DD
+}
+
 export interface AppSettings {
   userName: string;
+  hasCompletedOnboarding: boolean;
+  authMode: 'google' | 'guest';
   theme: 'dark' | 'light';
+  accentPalette: AccentPaletteId;
+  iconDesign: IconDesignId;
+  planTier: PlanTier;
+  overnightAutoRun: boolean;
+  sleepWindowStart: string; // HH:mm
+  sleepWindowEnd: string; // HH:mm
   aiProvider: 'gemini' | 'offline-demo';
   aiModel: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite';
   wakeWordEnabled: boolean;

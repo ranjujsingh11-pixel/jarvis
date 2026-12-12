@@ -248,6 +248,7 @@ export class VoiceAssistantController {
     text: string;
     voiceName: string;
     style: string;
+    language?: string;
     useCloudTts: boolean;
     onStart?: () => void;
     onEnd?: () => void;
@@ -272,21 +273,24 @@ export class VoiceAssistantController {
         if (res.ok) {
           const data = (await res.json()) as { audioBase64?: string };
           if (data.audioBase64) {
-            await new Promise<void>((resolve) => {
+            const played = await new Promise<boolean>((resolve) => {
               const audio = new Audio(`data:audio/wav;base64,${data.audioBase64}`);
               this.activeAudio = audio;
-              audio.onended = () => {
+              let settled = false;
+              const finish = (ok: boolean) => {
+                if (settled) return;
+                settled = true;
                 this.activeAudio = null;
-                resolve();
+                resolve(ok);
               };
-              audio.onerror = () => {
-                this.activeAudio = null;
-                resolve();
-              };
-              audio.play().catch(() => resolve());
+              audio.onended = () => finish(true);
+              audio.onerror = () => finish(false);
+              audio.play().catch(() => finish(false));
             });
-            params.onEnd?.();
-            return;
+            if (played) {
+              params.onEnd?.();
+              return;
+            }
           }
         }
       } catch {
@@ -297,12 +301,26 @@ export class VoiceAssistantController {
     // Native browser SpeechSynthesis fallback
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       await new Promise<void>((resolve) => {
-        const utterance = new SpeechSynthesisUtterance(clean.slice(0, 600));
-        utterance.rate = 1.02;
-        utterance.pitch = 0.96;
-        utterance.onend = () => resolve();
-        utterance.onerror = () => resolve();
-        window.speechSynthesis.speak(utterance);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          resolve();
+        };
+        try {
+          const utterance = new SpeechSynthesisUtterance(clean.slice(0, 600));
+          utterance.lang = mapLanguageToBcp47(params.language || "English");
+          utterance.rate = 1.02;
+          utterance.pitch = 0.96;
+          utterance.onend = finish;
+          utterance.onerror = finish;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(utterance);
+          window.speechSynthesis.resume();
+          setTimeout(finish, 15000);
+        } catch {
+          finish();
+        }
       });
     }
 

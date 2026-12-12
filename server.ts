@@ -139,6 +139,92 @@ async function startServer() {
     }
   });
 
+  // Autonomous background / overnight task execution endpoint
+  app.post("/api/ai/background-task", async (req, res) => {
+    try {
+      const {
+        providerId = "gemini",
+        title,
+        prompt,
+        category = "research",
+        personality,
+        model = "gemini-4-hydrogen",
+        memories = [],
+        contextSummary = "",
+      } = req.body || {};
+
+      if (!title || !prompt) {
+        res.status(400).json({ error: "INVALID_REQUEST", message: "Task title and prompt are required." });
+        return;
+      }
+
+      const provider = getAIProvider(providerId);
+      const status = provider.getStatus();
+      if (!status.configured) {
+        res.status(503).json({ error: "AI_UNCONFIGURED", message: status.message });
+        return;
+      }
+
+      const result = await provider.completeBackgroundTask({
+        title: String(title),
+        prompt: String(prompt),
+        category,
+        personality,
+        model,
+        memories,
+        contextSummary,
+      });
+      res.json(result);
+    } catch (err: unknown) {
+      console.error("Background task error:", err);
+      const msg = err instanceof Error ? err.message : "Background task execution failed.";
+      res.status(500).json({ error: "BACKGROUND_TASK_ERROR", message: msg });
+    }
+  });
+
+  // Gmail & WhatsApp message triage + reply drafting endpoint
+  app.post("/api/ai/triage-message", async (req, res) => {
+    try {
+      const {
+        providerId = "gemini",
+        channel = "gmail",
+        sender = "Unknown",
+        subject,
+        body,
+        personality,
+        model = "gemini-4-hydrogen",
+        userName = "Explorer",
+      } = req.body || {};
+
+      if (!body) {
+        res.status(400).json({ error: "INVALID_REQUEST", message: "Message body is required." });
+        return;
+      }
+
+      const provider = getAIProvider(providerId);
+      const status = provider.getStatus();
+      if (!status.configured) {
+        res.status(503).json({ error: "AI_UNCONFIGURED", message: status.message });
+        return;
+      }
+
+      const result = await provider.triageAndDraftMessage({
+        channel,
+        sender: String(sender),
+        subject: subject ? String(subject) : undefined,
+        body: String(body),
+        personality,
+        model,
+        userName: String(userName),
+      });
+      res.json(result);
+    } catch (err: unknown) {
+      console.error("Message triage error:", err);
+      const msg = err instanceof Error ? err.message : "Message triage failed.";
+      res.status(500).json({ error: "TRIAGE_ERROR", message: msg });
+    }
+  });
+
   // Vite dev middleware or static dist serving
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
@@ -146,10 +232,27 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        port: PORT,
+        ws: hmrDisabled ? false : { server: httpServer },
         hmr: hmrDisabled ? false : { server: httpServer },
       },
       appType: "spa",
     });
+    if (hmrDisabled) {
+      app.get("/@vite/client", async (_req, res, next) => {
+        try {
+          const transformed = await vite.transformRequest("/@vite/client");
+          if (!transformed) return next();
+          const code = transformed.code.replace(
+            "transport.connect(createHMRHandler(handleMessage));",
+            "/* HMR disabled: WebSocket connection skipped */"
+          );
+          res.type("application/javascript").send(code);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, "dist");

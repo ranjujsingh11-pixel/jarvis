@@ -1,5 +1,6 @@
 package com.mylife.ai.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -22,6 +23,7 @@ import com.mylife.ai.models.SubScreen
 import com.mylife.ai.ui.components.AiOrbView
 import com.mylife.ai.ui.components.MyLifeCard
 import com.mylife.ai.ui.components.OrbState
+import com.mylife.ai.ui.theme.LocalIsDarkTheme
 import com.mylife.ai.ui.theme.MyLifeColors
 import com.mylife.ai.viewmodels.MyLifeUiState
 
@@ -37,6 +39,7 @@ fun AssistantScreen(
     onDismissMemory: (String) -> Unit,
     onOpenSubScreen: (SubScreen) -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
     var input by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -141,8 +144,18 @@ fun AssistantScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isUser) MyLifeColors.ElectricBlue else MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (isUser) {
+                            MyLifeColors.ElectricBlue
+                        } else if (isDark) {
+                            MyLifeColors.GlassSurfaceDark
+                        } else {
+                            MyLifeColors.GlassSurfaceLight
+                        },
+                        border = if (isUser) null else BorderStroke(
+                            1.dp,
+                            if (isDark) MyLifeColors.GlassBorderDark else MyLifeColors.GlassBorderLight
+                        ),
                         modifier = Modifier.widthIn(max = 310.dp)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -198,6 +211,7 @@ fun AssistantScreen(
                 onValueChange = { input = it },
                 placeholder = { Text("Message ${state.personality.assistantName}...") },
                 singleLine = true,
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(8.dp))

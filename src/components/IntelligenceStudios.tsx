@@ -182,7 +182,7 @@ export const PersonalityStudioView: React.FC<PersonalityStudioViewProps> = ({
 
       <form
         onSubmit={handleSave}
-        className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-5"
+        className="glass-card p-6 space-y-5"
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="space-y-1.5">
@@ -454,7 +454,7 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4"
+          className="lg:col-span-4 glass-card p-6 space-y-4"
         >
           <div className="flex items-center gap-2">
             <Brain className="w-4 h-4 text-[#00D9FF]" />
@@ -517,7 +517,7 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
           </div>
         </form>
 
-        <div className="lg:col-span-8 rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+        <div className="lg:col-span-8 glass-card p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#070F22]">
               <button
@@ -742,7 +742,7 @@ export const KnowledgeHubView: React.FC<KnowledgeHubViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 space-y-6">
           {/* File Importer */}
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Upload PDF or Text File
             </h2>
@@ -780,7 +780,7 @@ export const KnowledgeHubView: React.FC<KnowledgeHubViewProps> = ({
           {/* Manual Knowledge Note */}
           <form
             onSubmit={handleSaveNote}
-            className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4"
+            className="glass-card p-6 space-y-4"
           >
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Add Manual Note
@@ -813,7 +813,7 @@ export const KnowledgeHubView: React.FC<KnowledgeHubViewProps> = ({
 
         <div className="lg:col-span-7 space-y-6">
           {/* RAG Retrieval Tester */}
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                 Search Knowledge Index ({chunks.length} chunks)
@@ -856,7 +856,7 @@ export const KnowledgeHubView: React.FC<KnowledgeHubViewProps> = ({
           </div>
 
           {/* Indexed Documents */}
-          <div className="rounded-2xl bg-white dark:bg-[#0B1530] border border-slate-200 dark:border-[#1B2B4B] p-6 space-y-4">
+          <div className="glass-card p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Saved Knowledge Sources ({docs.length})
             </h2>

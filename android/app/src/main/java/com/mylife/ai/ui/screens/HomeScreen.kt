@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.mylife.ai.models.PrimaryTab
 import com.mylife.ai.models.SubScreen
 import com.mylife.ai.ui.components.AiOrbView
+import com.mylife.ai.ui.components.BrandLogo
 import com.mylife.ai.ui.components.LifeScoreRing
 import com.mylife.ai.ui.components.MyLifeCard
 import com.mylife.ai.ui.theme.MyLifeColors
@@ -67,12 +68,20 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "MyLife AI",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MyLifeColors.NeonCyan
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BrandLogo(
+                            size = 30.dp,
+                            design = state.settings.iconDesign,
+                            palette = state.settings.accentPalette
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "MyLife AI",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MyLifeColors.NeonCyan
+                        )
+                    }
                     Text(
                         text = now.format(DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm:ss")),
                         fontSize = 12.sp,
