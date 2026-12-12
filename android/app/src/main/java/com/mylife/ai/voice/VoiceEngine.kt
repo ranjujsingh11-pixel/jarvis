@@ -95,7 +95,7 @@ class VoiceEngine(private val context: Context) {
             mainHandler.post(onDone)
             return
         }
-        val executeSpeak = {
+        val executeSpeak: () -> Unit = {
             if (!ttsReady) {
                 mainHandler.post(onDone)
             } else {
